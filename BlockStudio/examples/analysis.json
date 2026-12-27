@@ -1,0 +1,22 @@
+{
+  "limit":8,
+  "checks":[
+    {"kind":"path","name":"player","from":[1,1,1],"to":[10,1,1]},
+    {"kind":"path","name":"wide","from":[1,1,1],"to":[10,1,1],"entity":{"width":2.5,"height":3}},
+    {"kind":"clearance","at":[5,1,1],"stand":true},
+    {"kind":"width","at":[5,1,1],"axis":"z","minimum":2},
+    {"kind":"sight","from":[1,1,1],"to":[10,1,1]},
+    {"kind":"cover","at":[5,1,1]},
+    {"kind":"light","at":[3,7,3],"threshold":6},
+    {"kind":"dark","from":[0,1,0],"to":[11,1,5],"threshold":3},
+    {"kind":"floating","ground_y":0},
+    {"kind":"overlap"},
+    {"kind":"fluid_leaks"},
+    {"kind":"empty","from":[0,1,0],"to":[11,1,0]},
+    {"kind":"filled","from":[0,0,0],"to":[11,0,5],"block":"minecraft:polished_deepslate"}
+  ],
+  "maps":[
+    {"layer":1,"scale":32},
+    {"layer":1,"scale":32,"entity":{"width":2.5,"height":3}}
+  ]
+}

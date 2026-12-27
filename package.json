@@ -1,0 +1,14 @@
+{
+  "name": "mc-studio-tools",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Optional browser tests and PNG capture for VFXStudio and WorldStudio",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node studio_common/tests/editors.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

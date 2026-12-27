@@ -1,0 +1,15 @@
+include .editorconfig .gitattributes .gitignore package.json CONTRIBUTING.md SECURITY.md
+include tests/test_mcstudio.py tools/test.py
+include BlockStudio/README.md EntityStudio/README.md BattleStudio/README.md GameBridge/README.md
+include VFXStudio/README.md WorldStudio/README.md studio_common/README.md
+recursive-include docs *.md
+recursive-include examples *.py *.json
+recursive-include studio_common/tests *.py *.java *.cjs
+include VFXStudio/runtime/*.gradle VFXStudio/runtime/gradle.properties
+include VFXStudio/environment/*.gradle VFXStudio/environment/gradle.properties
+include VFXStudio/qa/visibility/*.gradle VFXStudio/qa/visibility/gradle.properties
+include WorldStudio/lab/*.gradle WorldStudio/lab/gradle.properties
+recursive-include VFXStudio/runtime/src *.java *.toml
+recursive-include VFXStudio/environment/src *.java *.toml
+recursive-include VFXStudio/qa/visibility/src *.java *.toml *.json
+recursive-include WorldStudio/lab/src *.java *.toml

@@ -1,0 +1,45 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+group = 'dev.entitystudio'
+version = '0.1.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+repositories { mavenCentral() }
+
+neoForge {
+    version = '21.1.268'
+    mods { entitystudio { sourceSet sourceSets.main } }
+}
+
+def authoring = file('..')
+def localPython = file('../../GameBridge/.local/venv/Scripts/python.exe')
+def interpreter = providers.environmentVariable('ENTITYSTUDIO_PYTHON')
+        .getOrElse(localPython.isFile() ? localPython.absolutePath : 'python')
+def creatures = tasks.register('compileCreatures', Exec) {
+    workingDir authoring
+    commandLine interpreter, '-m', 'entitystudio.compiler'
+    inputs.dir(new File(authoring, 'entities'))
+    inputs.files(fileTree(new File(authoring, 'entitystudio')) { include '*.py' })
+    outputs.dir(layout.buildDirectory.dir('generated/entitystudio'))
+    outputs.file(layout.buildDirectory.file('generated/entitystudio-manifest.json'))
+}
+sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/entitystudio'))
+tasks.named('processResources') { dependsOn creatures }
+tasks.named('processResources') {
+    from('../LICENSE') { into 'META-INF'; rename { 'LICENSE-EntityStudio.txt' } }
+}
+
+def poseChecks = tasks.register('compilePoseChecks', JavaCompile) {
+    dependsOn tasks.classes
+    source = fileTree('../tests/java') { include '*.java' }
+    destinationDirectory = layout.buildDirectory.dir('pose-checks')
+    classpath = sourceSets.main.runtimeClasspath
+    options.compilerArgs += ['-proc:none']
+}
+tasks.register('checkRigPose', JavaExec) {
+    dependsOn poseChecks
+    classpath = files(poseChecks.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+    mainClass = 'dev.entitystudio.client.RuntimeChecks'
+}

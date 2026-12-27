@@ -1,0 +1,35 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="vfxstudio"
+version="1.1.0"
+displayName="VFXStudio • Crystal Tide"
+description="Client-side spatial effects driven by EntityStudio cues."
+
+[[dependencies.vfxstudio]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.vfxstudio]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.vfxstudio]]
+modId="entitystudio"
+type="required"
+versionRange="[0.1.0,0.2)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.vfxstudio]]
+modId="photon"
+type="optional"
+versionRange="[2.2.14,2.3)"
+ordering="AFTER"
+side="CLIENT"

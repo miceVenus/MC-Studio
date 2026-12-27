@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="vfxstudio_flow"
+version="1.0.0"
+displayName="VFXStudio · Living Currents"
+description="Client-side arc length particle streams bound to loaded local structure markers."
+
+[[dependencies.vfxstudio_flow]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.vfxstudio_flow]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

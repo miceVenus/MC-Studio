@@ -1,0 +1,28 @@
+name: 已有实体的双人同刻交互
+description: 在已有副本内按类型和距离找到唯一的牛。脚本不重建地形，不生成或替换目标。
+dimension: minecraft:the_nether
+mode: spectator
+targets:
+  subject: {type: minecraft:cow, range: 5}
+steps:
+  - teleport: [0.5, 82, -17.5]
+  - wait: 5
+  - bind: subject
+  - mark: before
+  - player: {id: player_a, pos: [-1, 0, 0]}
+  - player: {id: player_b, pos: [1, 0, 0]}
+  - modify: {id: player_a, equipment: {mainhand: {type: minecraft:wheat, count: 2}}}
+  - modify: {id: player_b, equipment: {mainhand: {type: minecraft:wheat, count: 2}}}
+  - cursor: feed
+  - parallel:
+      - {id: player_a, action: interact, target: subject}
+      - {id: player_b, action: interact, target: subject}
+  - events: {since: feed, event: interact}
+  - assert:
+      last.count: 2
+      actors.player_a.count: 1
+      actors.player_b.count: 2
+  - entity: {type: minecraft:cow, range: 5, persistent: true}
+  - assert: {last.count: 1, last.entities.0.uuid: $marks.before.uuid}
+  - camera: {mode: free, pos: [3, 3, 5], look: [0, 1, 1], hud: false}
+  - screenshot: shared_target

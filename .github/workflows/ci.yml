@@ -1,0 +1,83 @@
+name: MC Studio
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Check the Git tree and shared experiment protocol
+        run: |
+          python tools/check_source.py
+          python BattleStudio/tools/sync_protocol.py --check
+      - name: Build and install the six modules
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install dist/*.whl
+      - name: Run native, cross-studio and MCP tests
+        run: python tools/test.py -v
+      - name: Verify the installed distribution away from the source tree
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          mcstudio doctor
+          python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
+          vfxstudio init bloom.json --preset garden
+          vfxstudio preview bloom.json -o bloom.html
+          vfxstudio player bloom.json --sync-track shock --event-ticks 40 -o player
+          vfxstudio photon_create spray.fxproj --id demo:spray
+          worldstudio init sky.json --preset sky
+          worldstudio preview sky.json -o sky.html
+          test -s player/LICENSE
+          test -s bloom.html
+          test -s sky.html
+
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python tools/check_source.py
+      - run: python -m pip install -e .
+      - run: mcstudio demo work/crab
+      - run: ./GameBridge/gradlew -p GameBridge build
+      - run: ./GameBridge/gradlew -p BlockStudio/bridge build
+      - run: ./GameBridge/gradlew -p EntityStudio/runtime build checkRigPose
+      - run: ./GameBridge/gradlew -p WorldStudio/lab build
+      - run: ./GameBridge/gradlew -p VFXStudio/environment build -PflowPack=../../work/crab/out/flow

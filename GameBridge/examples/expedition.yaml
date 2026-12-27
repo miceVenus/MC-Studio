@@ -1,0 +1,67 @@
+name: 下界原版交互和客户端观测
+dimension: minecraft:the_nether
+seed: 771
+mode: survival
+audio: virtual
+targets:
+  boss: {type: minecraft:cow, range: 4}
+steps:
+  - teleport: [0, 82, -18]
+  - arena: flat
+  - spawn: {id: cow, type: minecraft:cow, pos: [0, 0, 2], ai: false}
+  - wait: 10
+  - equip: {type: minecraft:wheat, count: 2}
+  - wait: 2
+  - bind: boss
+  - mark: target
+  - interact: boss
+  - wait: 40
+  - assert:
+      server.count: 1
+      dimension: minecraft:the_nether
+      actors.cow.uuid: $marks.target.uuid
+  - screenshot: fed
+  - stimulus: {action: bar, text: "Dimension test", progress: 0.75}
+  - stimulus: {action: tip, text: "Hello"}
+  - stimulus: {action: sound, type: "gamebridge:probe", pos: [0, 1, 1]}
+  - stimulus: {action: particle, type: minecraft:flame, pos: [0, 1, 1], count: 6}
+  - wait: 5
+  - until: {field: [soundCounts, 'gamebridge:probe'], value: 1, timeout: 20}
+  - assert:
+      boss_bar: visible
+      client.gui.tip: Hello
+      client.bossBars.0.progress: 0.75
+      client.music.audio: virtual
+  - screenshot: hud
+  - stimulus: {action: bar, visible: false}
+  - jump: 8
+  - assert: {last.airborne: true, last.peakY: {gt: 83}}
+  - equip: {type: minecraft:shield, hand: off}
+  - equip: minecraft:air
+  - wait: 3
+  - key: {action: hold, key: use, ticks: 10}
+  - assert: {last.after.blocking: true, last.after.off: 'minecraft:shield'}
+  - settings: {particles: minimal}
+  - assert: {client.particles: minimal}
+  - settings: {particles: all}
+  - entity: {id: cow, persistent: true, saved: [Health, InLove]}
+  - assert: {last.entities.0.ai: false, last.entities.0.client.tracked: true, last.entities.0.saved.InLove: {gt: 0}}
+  - control: {action: mode, mode: spectator}
+  - dimension: {dimension: minecraft:the_end, pos: [0.5, 110, 0.5]}
+  - wait: 10
+  - assert: {dimension: 'minecraft:the_end'}
+  - survey:
+      - {name: island, pos: [0.5, 72, -8], yaw: 0, pitch: 42, frames: 24, terrain: {minSections: 8}}
+      - {name: pillars, pos: [28.5, 102, 20], yaw: -48, pitch: 12, frames: 24, terrain: {minSections: 8}}
+  - assert:
+      last.0.frame.lumaStdDev: {gt: 5}
+      last.1.frame.lumaStdDev: {gt: 5}
+  - dimension: minecraft:the_nether
+  - wait: 4
+  - assert: {actors.cow.uuid: $marks.target.uuid}
+  - reload: true
+  - wait: 12
+  - entity: {type: minecraft:cow, range: 5}
+  - assert: {last.count: 1, last.entities.0.uuid: $marks.target.uuid, actors.cow.uuid: $marks.target.uuid}
+  - dimension: minecraft:overworld
+  - assert: {dimension: 'minecraft:overworld'}

@@ -1,0 +1,52 @@
+name: 下界箭矢对照试验
+description: 以同一初速度和起点比较原地、提前六刻起跳与右键搭掩体。仅限可重建的测试场地。
+dimension: minecraft:the_nether
+mode: spectator
+steps:
+  - teleport: [0.5, 82, -17.5]
+  - arena: flat
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 20}
+  - wait: 10
+  - cursor: standing
+  - spawn: {id: first, type: minecraft:arrow, pos: [0, 0.6, 8]}
+  - modify: {id: first, gravity: false, velocity: [0, 0, -1]}
+  - step: {ticks: 16, continuous: true}
+  - events: {since: standing, event: damage, actor: observer}
+  - assert: {last.count: 1, last.rows.0.data.kind: arrow, hp: {lt: 20}}
+  - screenshot: standing
+  - wait: 20
+  - teleport: [0.5, 82, -17.5]
+  - modify: {id: observer, hp: 20}
+  - wait: 5
+  - cursor: dodge
+  - spawn: {id: second, type: minecraft:arrow, pos: [0, 0.6, 8]}
+  - modify: {id: second, gravity: false, velocity: [0, 0, -1]}
+  - step:
+      ticks: 18
+      continuous: true
+      inputs: [{at: 2, action: hold, key: jump, ticks: 6}]
+  - events: {since: dodge, event: client.input, where: {data.request.key: jump}}
+  - assert: {last.count: 1, last.rows.0.data.airborne: true}
+  - events: {since: dodge, event: damage, actor: observer}
+  - assert: {last.count: 0, hp: 20}
+  - entity: {id: second}
+  - assert: {last.entities.0.pos.2: {lt: -2}}
+  - screenshot: cleared
+  - teleport: [0.5, 82, -17.5]
+  - equip: {type: minecraft:stone, count: 2}
+  - wait: 5
+  - cursor: cover
+  - spawn: {id: third, type: minecraft:arrow, pos: [0, 0.6, 8]}
+  - modify: {id: third, gravity: false, velocity: [0, 0, -1]}
+  - step:
+      ticks: 18
+      continuous: true
+      inputs: [{at: 0, action: click, button: right, pos: [0, -1, 2]}]
+  - block: {pos: [0, 0, 2]}
+  - assert: {last.type: minecraft:stone, server.count: 1}
+  - events: {since: cover, event: damage, actor: observer}
+  - assert: {last.count: 0, hp: 20}
+  - entity: {id: third, persistent: true, saved: [inGround]}
+  - assert: {last.entities.0.saved.inGround: 1}
+  - screenshot: cover

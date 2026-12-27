@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>WorldStudio · 维度与地形</title>
+ <link rel="stylesheet" href="../studio_common/base.css">
+ <link rel="stylesheet" href="layout.css">
+</head>
+<body>
+<header>
+ <div class="brand" aria-label="WorldStudio">
+   <svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+     <path d="M2 11 15 4 28 11 15 18Z" fill="currentColor" fill-opacity=".23"/><path d="m2 16 13 7 13-7M2 21l13 7 13-7"/><path d="m9 11 6-3 6 3-6 3Z" fill="currentColor" stroke="none"/>
+   </svg><span>World<b>Studio</b></span>
+ </div>
+ <select id="preset" class="project" aria-label="工程和内置预设"></select>
+ <span class="source wide" id="source"></span>
+ <a class="studio-link optional" href="plan.html">建筑选址 ↗</a>
+ <span class="spacer"></span>
+ <div class="tools">
+   <button class="icon ghost" id="undo" data-icon="undo" title="撤销 Ctrl Z"></button>
+   <button class="icon ghost" id="redo" data-icon="redo" title="重做 Ctrl Shift Z"></button>
+   <span class="sep optional"></span>
+   <button class="icon ghost optional" data-icon="help" data-open="#help" title="说明"></button>
+   <button class="ghost" data-icon="folder" id="open" title="打开工程或方块采样"><span class="wide">导入</span></button>
+   <button class="primary" data-icon="download" id="export" title="导出当前工程"><span class="button-label">导出工程</span></button>
+   <input type="file" id="file" accept=".json" hidden>
+ </div>
+</header>
+<main>
+ <section id="visual">
+   <div id="area" class="viewport">
+    <div class="overlay top-left" id="mode">
+     <button data-mode="terrain" data-icon="box" aria-pressed="true">三维</button>
+     <button data-mode="map" data-icon="layers">地图</button>
+     <button data-mode="slice" data-icon="path">剖面</button>
+     <button data-mode="noise" data-icon="grid">噪声</button>
+    </div>
+    <div class="overlay top-right">
+     <button class="icon" id="home" data-icon="center" title="复位视图 R"></button>
+     <button class="icon" id="png" data-icon="camera" title="保存当前视图"></button>
+     <button class="icon" id="expand" data-icon="expand" title="全屏"></button>
+    </div>
+    <canvas id="image" aria-label="地形预览，点击地貌查看所在方块列"></canvas>
+    <canvas id="flat" hidden aria-label="地图、剖面与噪声"></canvas>
+    <div id="legend" class="overlay bottom-left"></div>
+    <div class="overlay bottom-right" id="animateBox">
+     <button id="animate" class="icon" title="播放或暂停环境动画" aria-label="播放或暂停环境动画"></button>
+    </div>
+    <div id="picked" hidden></div>
+   </div>
+   <div id="under" class="row"></div>
+   <div id="bar" class="row"></div>
+ </section>
+ <aside>
+  <nav class="tabs" aria-label="设计与验证">
+    <button data-tab="terrain" aria-pressed="true">地形</button>
+    <button data-tab="layers">图层</button>
+    <button data-tab="env">环境</button>
+    <button data-tab="checks">验证</button>
+    <span class="spacer"></span>
+    <button title="编辑工程源文件" id="json" aria-label="编辑 JSON 源文件" class="mono">{ }</button>
+  </nav>
+  <section class="scroll" id="panel"></section>
+ </aside>
+</main>
+<footer><span id="hint">单击查方块 · 拖动旋转 · 右键平移 · 滚轮缩放</span><span id="status" class="mono"></span></footer>
+<dialog id="help">
+ <div class="row spread"><h1>时间、空间和数据来源</h1><button data-close class="ghost icon" data-icon="cross" title="关闭"></button></div>
+ <p>内置样地由可编辑的参考生成器计算。它们适合设计实验，不能用来预测同一种子在原版中的布局。</p>
+ <p>导入 studio-grid/1 可检查外部采样的方块列。固定地图、分区与实机回读请从命令行生成各自的离线报告。</p>
+ <p>画面的 X 轴向东，Z 轴向南。点击地形、地图或剖面检查方块，拖动地图平移，滚轮缩放，按 R 恢复视图。按 1–4 可以快速切换观察模式。</p>
+ <p>环境面板只影响本地预览。可导出参数和固定机位对照图。多种子测试可以点击报告里的种子复现。请在离开前导出需要保留的修改。</p>
+</dialog>
+<dialog id="editor">
+ <div class="row spread"><h1>工程 JSON</h1><button data-close class="ghost icon" data-icon="cross" title="关闭"></button></div>
+ <textarea id="doc" spellcheck="false" aria-label="工程源文件"></textarea>
+ <p id="parseError" role="alert" class="error"></p>
+ <div class="row spread"><span class="hint">与当前预览共用校验规则。</span><button id="apply" class="primary">应用修改</button></div>
+</dialog>
+<dialog id="inspect">
+ <div class="row spread"><h1>方块列与图层值</h1><button data-close class="ghost icon" data-icon="cross" title="关闭"></button></div>
+ <div id="details"></div>
+</dialog>
+<div id="fatal" role="alert"></div><div role="status" id="toast" hidden></div>
+<script src="../studio_common/core.js"></script>
+<script src="../studio_common/view.js"></script>
+<script src="../studio_common/ui.js"></script>
+<script src="presets.js"></script>
+<script src="density.js"></script>
+<script src="engine.js"></script>
+<script src="renderer.js"></script>
+<script src="maps.js"></script>
+<!-- STUDIO_SOURCE -->
+<script src="app.js"></script>
+</body>
+</html>

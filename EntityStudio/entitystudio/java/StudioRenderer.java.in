@@ -1,0 +1,79 @@
+package dev.entitystudio.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.entitystudio.*;
+import java.util.*;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.*;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.*;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+
+@SUBSCRIBER@
+public class StudioRenderer extends LivingEntityRenderer<LivingEntity,StudioModel<LivingEntity>> {
+    @FunctionalInterface public interface Controller<T extends LivingEntity> {
+        void configure(T entity,float partialTick,Frame frame);
+    }
+    private record Asset(Definition def,Motion.Graph graph){}
+    private static final Map<String,Asset> assets=new HashMap<>();
+    private static Asset asset(String key){
+        if(key==null||!key.matches("[a-z][a-z0-9_]{0,47}"))throw new IllegalArgumentException("Supply the exported model key");
+        return assets.computeIfAbsent(key,name->{
+            var d=Definition.resource("catalog/"+name,Definition.class);
+            return new Asset(d,StudioModel.graph(d));
+        });
+    }
+    private static final String DEFAULT=@DEFAULT@;
+    private final ResourceLocation skin;
+    private final Controller<LivingEntity> control;
+    public StudioRenderer(EntityRendererProvider.Context ctx){this(ctx,DEFAULT,null);}
+    public StudioRenderer(EntityRendererProvider.Context ctx,String key,Controller<LivingEntity> controller){
+        this(ctx,asset(key),controller);
+    }
+    private StudioRenderer(EntityRendererProvider.Context ctx,Asset a,Controller<LivingEntity> controller){
+        super(ctx,new StudioModel<>(a.def(),a.graph()),a.def().body().width()*.56f);
+        control=controller;
+        String base="textures/entity/"+a.def().key();
+        skin=ResourceLocation.fromNamespaceAndPath("@NS@",base+".png");
+        addLayer(new GlowLayer<>(this,ResourceLocation.fromNamespaceAndPath("@NS@",base+"_glow.png")));
+    }
+    @Override public void render(LivingEntity entity,float yaw,float partial,PoseStack stack,MultiBufferSource buffer,int light){
+        Frame previous=model.frame;
+        Frame f=control==null?null:model.request();
+        if(f!=null)control.configure(entity,entity.level().tickRateManager().isFrozen()?0:partial,f);
+        model.frame=f;
+        try { super.render(entity,yaw,partial,stack,buffer,f!=null&&f.light!=null?f.light:light); }
+        finally { model.frame=previous; }
+    }
+    @Override protected float getFlipDegrees(LivingEntity e){
+        var f=model.frame;
+        return e.deathTime>0&&f!=null&&f.flip!=null?f.flip:super.getFlipDegrees(e);
+    }
+    @Override public ResourceLocation getTextureLocation(LivingEntity entity){
+        var f=model.frame;
+        return f==null||f.texture==null?skin:ResourceLocation.parse(f.texture);
+    }
+    public static Definition definition(String key){return asset(key).def();}
+    public static Motion motion(LivingEntity entity){return motion(entity,DEFAULT);}
+    public static Motion motion(LivingEntity entity,String key){var a=asset(key);return Motion.of(entity,a.def(),a.graph());}
+    public static <T extends LivingEntity> void bind(EntityRenderersEvent.RegisterRenderers event,EntityType<T> type) {
+        bind(event,type,DEFAULT,null);
+    }
+    public static <T extends LivingEntity> void bind(EntityRenderersEvent.RegisterRenderers event,EntityType<T> type,String key){
+        bind(event,type,key,null);
+    }
+    public static <T extends LivingEntity> void bind(EntityRenderersEvent.RegisterRenderers event,EntityType<T> type,Controller<T> controller){
+        bind(event,type,DEFAULT,controller);
+    }
+    @SuppressWarnings("unchecked")
+    public static <T extends LivingEntity> void bind(EntityRenderersEvent.RegisterRenderers event,EntityType<T> type,String key,Controller<T> controller){
+        // NeoForge calls this renderer only for the supplied EntityType<T>.
+        event.registerEntityRenderer(type,ctx->new StudioRenderer(ctx,key,controller==null?null:
+                (entity,partial,frame)->controller.configure((T)entity,partial,frame)));
+    }
+    @REGISTER@
+}

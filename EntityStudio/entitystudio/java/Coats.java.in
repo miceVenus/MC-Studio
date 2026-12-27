@@ -1,0 +1,66 @@
+package dev.entitystudio.client;
+
+import dev.entitystudio.Definition;
+import java.util.*;
+import java.util.function.*;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.*;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+
+/** Ordered, per-instance selection. Non-matches leave the dispatcher's original path alone. */
+@EventBusSubscriber(modid="@NS@",value=Dist.CLIENT)
+public final class Coats {
+    private Coats(){}
+    private record Conditions(String dimension,Boolean baby,Boolean tamed,Boolean owned,Boolean named,
+                              Boolean leashed,Boolean passenger,Boolean vehicle,Double min_height_ratio){
+        private boolean ok(Boolean test,boolean actual){return test==null||test==actual;}
+        boolean matches(LivingEntity e){
+            return (dimension==null || e.level().dimension().location().toString().equals(dimension))
+                && ok(baby,e.isBaby()) && ok(named,e.hasCustomName())
+                && ok(passenger,e.isPassenger()) && ok(vehicle,e.isVehicle())
+                && ok(leashed,e instanceof Mob m&&m.isLeashed())
+                && ok(tamed,e instanceof TamableAnimal a&&a.isTame())
+                && ok(owned,e instanceof OwnableEntity a&&a.getOwnerUUID()!=null)
+                && (min_height_ratio==null||e.getBbHeight()>=e.getType().getHeight()*min_height_ratio);
+        }
+    }
+    private record Rule(String target,String model,Conditions conditions){}
+    private record Config(List<String> models,List<Rule> replacements){}
+    private record Snapshot(Map<String,StudioRenderer> renderers,Map<EntityType<?>,List<Rule>> rules){}
+    private static volatile Snapshot current=new Snapshot(Map.of(),Map.of());
+    private static final Map<EntityType<?>,Function<LivingEntity,String>> overrides=new IdentityHashMap<>();
+    private static final Map<String,StudioRenderer.Controller<LivingEntity>> controllers=new HashMap<>();
+    /** Client thread. null result always requests the original renderer. */
+    public static void select(EntityType<?> type,Function<LivingEntity,String> selector){
+        if(selector==null)overrides.remove(type);else overrides.put(type,selector);
+    }
+    public static void control(String model,StudioRenderer.Controller<LivingEntity> controller){
+        if(controller==null)controllers.remove(model);else controllers.put(model,controller);
+    }
+    @SubscribeEvent public static void reload(EntityRenderersEvent.AddLayers event){
+        var config=Definition.resource("bundle",Config.class);
+        var renderers=new HashMap<String,StudioRenderer>();
+        var byType=new IdentityHashMap<EntityType<?>,List<Rule>>();
+        for(var key:config.models())renderers.put(key,new StudioRenderer(event.getContext(),key,(e,partial,frame)->{
+            var cb=controllers.get(key);
+            if(cb!=null)cb.configure(e,partial,frame);
+        }));
+        for(var rule:config.replacements())BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(rule.target()))
+            .ifPresent(type->byType.computeIfAbsent(type,k->new ArrayList<>()).add(rule));
+        current=new Snapshot(renderers,byType);
+    }
+    public static EntityRenderer<?> find(Entity entity){
+        if(!(entity instanceof LivingEntity e)||e.getType()==EntityType.PLAYER)return null;
+        var all=current;
+        var custom=overrides.get(e.getType());
+        if(custom!=null){String key=custom.apply(e);return key==null?null:all.renderers().get(key);}
+        var rules=all.rules().get(e.getType());
+        if(rules!=null)for(var r:rules)if(r.conditions().matches(e))return all.renderers().get(r.model());
+        return null;
+    }
+}

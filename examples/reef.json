@@ -1,0 +1,51 @@
+{
+  "format": "vfx-photon-pack/1",
+  "effects": [
+    {
+      "id": "web:reef/gather", "format": "vfx-photon/1",
+      "emitters": [
+        {"name":"inflow","shape":"sphere","radius":2.05,"thickness":0.13,"count":36,"rate":6,"duration":7,"lifetime":[10,13],"speed":-3,"orbit":[0,1.05,0],"size":0.086,"gradient":[[0,"#482bdb44"],[0.42,"#149fff"],[0.8,"#6effff"],[1,"#ffffff10"]],"render":"StretchedBillboard","stretch":1.9},
+        {"name":"equator","shape":"circle","spread":"BurstSpread","thickness":0,"radius":1.19,"count":30,"tilt":[23,0,14],"speed":-0.5,"orbit":[0,4.4,0],"lifetime":18,"size":0.068,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]]},
+        {"name":"pulse","shape":"point","offset":[0,0.12,0.01],"count":1,"speed":0,"lifetime":14,"texture":"ring","size":1.34,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]]}
+      ]
+    },
+    {
+      "id": "web:reef/charge", "format": "vfx-photon/1",
+      "emitters": [
+        {"name":"sigil","shape":"point","offset":[0,0.04,0.55],"lifetime":24,"count":1,"speed":0,"texture":"ring","size":1.51,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]]},
+        {"name":"teeth","shape":"circle","spread":"BurstSpread","thickness":0,"offset":[0,0.04,0.55],"radius":0.8,"tilt":[90,0,0],"count":12,"speed":0,"orbit":[0,0,3],"rotation":[0,0,45],"lifetime":24,"size":0.114,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]]},
+        {"name":"wreath","shape":"sphere","radius":0.86,"offset":[0,0,0.21],"thickness":0.12,"rate":4,"duration":23,"lifetime":9,"speed":-1.8,"orbit":[0,3,0],"size":0.065,"gradient":[[0,"#482bdb44"],[0.42,"#149fff"],[0.8,"#6effff"],[1,"#ffffff10"]],"render":"StretchedBillboard","stretch":2.8}
+      ]
+    },
+    {
+      "id": "web:reef/warn", "format": "vfx-photon/1",
+      "emitters": [
+        {"name":"fuse","shape":"circle","spread":"BurstSpread","thickness":0,"radius":0.92,"offset":[0,0.04,0],"count":36,"velocity":[0,0.42,0],"speed":0,"orbit":[0,1.5,0],"size":[0.047,0.15,0.047],"gradient":[[0,"#fffedf"],[0.46,"#ffd15a"],[0.84,"#ff8726b0"],[1,"#ff515100"]],"lifetime":16},
+        {"name":"beacon","shape":"circle","radius":0.24,"offset":[0,0.08,0],"rate":4,"duration":22,"velocity":[0,[1.3,3],0],"speed":0,"size":0.042,"gradient":[[0,"#fffedf"],[0.46,"#ffd15a"],[0.84,"#ff8726b0"],[1,"#ff515100"]],"lifetime":10,"render":"StretchedBillboard","stretch":2.8}
+      ]
+    },
+    {
+      "id": "web:reef/impact", "format": "vfx-photon/1",
+      "emitters": [
+        {"name":"front","shape":"circle","spread":"BurstSpread","thickness":0,"radius":0.65,"offset":[0,0.19,0],"count":86,"speed":4.8,"velocity":[0,0.42,0],"size":0.114,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]],"lifetime":10},
+        {"name":"foam","shape":"cone","radius":0.37,"angle":67,"offset":[0,0.12,0],"count":107,"speed":[3.1,9.2],"gravity":1.65,"size":0.093,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]],"lifetime":[9,15],"render":"StretchedBillboard","stretch":2.55},
+        {"name":"amber","shape":"cone","radius":0.33,"angle":78,"offset":[0,0.17,0],"count":54,"speed":[5,10.2],"gravity":1.36,"size":0.064,"gradient":[[0,"#fffedf"],[0.46,"#ffd15a"],[0.84,"#ff8726b0"],[1,"#ff515100"]],"lifetime":[8,13],"render":"StretchedBillboard","stretch":2},
+        {"name":"crown","shape":"circle","spread":"BurstSpread","thickness":0,"radius":0.54,"offset":[0,0.24,0],"count":14,"speed":5.7,"velocity":[0,4.6,0],"gravity":1.7,"size":0.132,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]],"lifetime":11,"render":"StretchedBillboard","stretch":3.2},
+        {"name":"flash","shape":"point","offset":[0,0.45,0],"count":1,"speed":0,"size":1.42,"texture":"ring","gradient":[[0,"#fffedf"],[0.46,"#ffd15a"],[0.84,"#ff8726b0"],[1,"#ff515100"]],"lifetime":5}
+      ]
+    },
+    {
+      "id": "web:reef/debris", "format": "vfx-photon/1",
+      "emitters": [
+        {"name":"shards","shape":"sphere","radius":0.25,"count":44,"speed":[1.4,4.5],"velocity":[0,2,1.3],"gravity":1.24,"size":0.083,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]],"lifetime":[9,16],"render":"StretchedBillboard","stretch":1.85},
+        {"name":"embers","shape":"sphere","radius":0.24,"count":17,"speed":[0.75,4.15],"velocity":[0,2.45,1.7],"gravity":1,"size":0.067,"gradient":[[0,"#fffedf"],[0.46,"#ffd15a"],[0.84,"#ff8726b0"],[1,"#ff515100"]],"lifetime":12}
+      ]
+    },
+    {
+      "id": "web:reef/clear", "format": "vfx-photon/1",
+      "emitters": [
+        {"name":"ebb","shape":"circle","spread":"BurstSpread","thickness":0,"radius":1.95,"offset":[0,0.08,0],"count":38,"speed":-2.1,"velocity":[0,0.75,0],"size":0.084,"gradient":[[0,"#eaffff"],[0.32,"#5cfff5"],[0.73,"#14c7ff"],[1,"#673aff00"]],"lifetime":5}
+      ]
+    }
+  ]
+}

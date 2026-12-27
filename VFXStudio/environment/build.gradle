@@ -1,0 +1,29 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+group = 'dev.vfxstudio'
+version = '1.0.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+repositories { mavenCentral() }
+
+def input = file(providers.gradleProperty('flowPack').getOrElse('../../work/lines'))
+neoForge {
+    version = '21.1.268'
+    mods { vfxstudio_flow { sourceSet sourceSets.main } }
+}
+tasks.named('processResources') {
+    doFirst {
+        if (!new File(input, 'streams.json').isFile()) throw new GradleException('Missing streams.json in '+input)
+    }
+    from(input) {
+        include 'streams.json', 'lines/*.json'
+        into 'assets/vfxstudio_flow/'
+    }
+}
+tasks.withType(Jar).configureEach {
+    from('../../LICENSE') { into 'META-INF' }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

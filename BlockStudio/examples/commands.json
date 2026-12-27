@@ -1,0 +1,14 @@
+[
+  {"command":"init","args":["out/commands/source.json"],"options":{"id":"demo:commands","size":[16,8,16]}},
+  {"command":"edit","args":["out/commands/source.json","-"],"stdin":[
+    {"op":"group","name":"sample","params":{"height":3},"nodes":[
+      {"op":"box","uid":"body","from":[6,1,6],"to":[9,{"$param":"height"},9],"block":"minecraft:stone"},
+      {"op":"marker","name":"inspection","kind":"npc","at":[7,1,11],"facing":"north"}
+    ]}
+  ]},
+  {"command":"patch","args":["out/commands/source.json","-"],"options":{"dry_run":true},
+   "stdin":{"target":"sample","set":{"params.height":5}}},
+  {"command":"inspect","args":["out/commands/source.json"],"options":{"at":[8,3,7]}},
+  {"command":"validate","args":["out/commands/source.json"]},
+  {"command":"build","args":["out/commands/source.json"],"options":{"out":"out/commands/build","no_preview":true}}
+]

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>预警可见性 · VFXStudio</title>
+<style>
+:root{color-scheme:dark;--bg:#0d131c;--card:#171f2a;--line:#2d3a4b;--ink:#f1f4f9;--sub:#a8b7c9;--mint:#82e5c9;--warm:#ffbf65}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(95%,1490px);margin:auto;padding:17px 0 35px}
+header,.split,nav,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.split,footer{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid var(--line)}header b{font-size:20px}h1,h2,figure,p{margin:0}h1{font-size:26px;margin-top:19px}h2{font-size:17px}
+p,small,footer{color:var(--sub)}small{font-size:12px}a{color:var(--mint);text-decoration:none}
+button,.link{cursor:pointer;font:inherit;background:#212d3d;color:var(--ink);border:1px solid var(--line);padding:7px 12px;border-radius:7px}
+button:hover,.link:hover{border-color:var(--mint)}button[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:#122b2a;font-weight:600}button:disabled{opacity:.35;cursor:default}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 293px;gap:15px;align-items:start;margin:17px 0}.card,figure{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+.card,.pad{padding:15px}.mono,output,.metric{font:14px/1.55 Consolas,"Microsoft YaHei",monospace}.metric{color:var(--mint)}.warm{color:var(--warm)}
+#images{display:flex;background:#080b0f}.img{flex:1;min-width:0;position:relative}
+img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}.label{position:absolute;left:12px;top:12px;background:#111921e8;color:white;padding:4px 10px;border-radius:6px;font-size:13px}
+.img+.img{border-left:1px solid var(--line)}
+#shots{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:12px}#shots button{padding:4px;overflow:hidden}#shots img{border-radius:4px;margin-bottom:4px}
+aside button{display:block;text-align:left;width:100%;padding:9px 11px;margin:6px 0}
+aside b{font-weight:500}#cases button[aria-pressed=true]{background:#1b373c;color:var(--mint)}
+.bar{height:4px;border-radius:3px;background:#354658;display:block;margin:6px 0 1px;overflow:hidden}.bar i{display:block;height:100%;background:#78dec6}
+#info{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+#details{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}#details span{display:block;font-size:18px;color:var(--mint)}
+details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--sub)}footer{border-top:1px solid var(--line);padding-top:15px}
+[hidden]{display:none!important}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}#cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px}aside button{margin:0}#images{flex-direction:column}}
+@media(max-width:630px){main{width:94%}.pad,.card{padding:11px}h1{font-size:21px}small,button{font-size:12px}#details{grid-template-columns:1fr 1fr}#shots{gap:3px}#shots button{font-size:11px;white-space:nowrap;padding:3px 0}#cases{grid-template-columns:repeat(2,1fr)}.label{font-size:11px;left:6px;top:6px}}
+</style></head>
+<body><main>
+<header><div><b><span class="metric">✦</span> VFXStudio</b>　<small>第一人称预警测试</small></div><a class="link" href="report.json">原始指标 ↗</a></header>
+<h1>第一人称预警对照</h1><p id="subtitle"></p>
+<div class="layout">
+<div><figure>
+<div class="pad split"><h2 id="scene"></h2><nav id="modes" aria-label="查看方式"><button>实拍</button><button>隐藏预警</button><button>并排</button><button>变化区域</button></nav></div>
+<div id="images"><a class="img" id="a" target="_blank" rel="noopener"><img alt="第一人称实拍" id="on"><span class="label" id="label"></span></a><a class="img" id="b" target="_blank" rel="noopener"><img alt="隐藏地面预警的对照画面" id="off"><span class="label">仅隐藏目标地面预警</span></a></div>
+<div class="pad"><div class="split"><span id="tick" class="metric"></span><span id="note"></span></div><div id="shots"></div>
+<div id="details"></div></div></figure>
+<details class="card"><summary>怎样读这些数字与对照图</summary>
+<p>同一动作刻依次拍摄正常画面 A、仅关掉一只目标的地面预警 B、恢复后的 A′。保留实体、技能拖尾、HUD 和其他施法者。若 A 与 A′ 的 RGB 最大通道差超过 8，舍去该像素。其余像素需同时满足两次开关差值都至少为 16 且不低于回拍波动的 3 倍，才计入变化区域。强变化阈值为 48。</p>
+<p>比例按全屏计算，仅衡量地面预警对最终图像的贡献。画面大小、站位和俯仰角都会改变这个值。接近零仍可能看见攻击动作、拖尾或其他提示。三个采样刻无法证明逐帧可见或所有玩家都能反应。并排查看可复核原图。</p>
+</details></div>
+<aside class="card"><div class="split"><h2>环境对照</h2><small id="barname"></small></div><p>预警中段的全屏变化比例</p><div id="cases"></div>
+<div id="info"><div class="metric" id="camera"></div><p id="description"></p></div></aside></div>
+<footer><span>VFXStudio　·　同机位开关对照</span><span>点击画面查看原始 PNG</span></footer></main>
+<script>
+const R=/*REPORT*/{},D=R.capture,$=id=>document.getElementById(id);
+const titles={day:'日间 · 全粒子',minimal:'日间 · 最低粒子',night:'夜晚',water:'水下',fog:'浓雾',bright:'高亮地面',reverse:'翻转视角',double:'双目标并发',forward:'平视',sky:'仰视亮天空'};
+const all=D.scenes.slice().sort((a,b)=>Object.keys(titles).indexOf(a.scene)-Object.keys(titles).indexOf(b.scene));
+function node(parent,tag,text){let el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+const mark=(p,n)=>[...p.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===n));
+const mid=c=>c.frames[Math.floor((c.warning+c.hit)/2)].metrics.percent;
+const biggest=Math.max(.001,...all.map(mid));
+let current=all[0],which=2,mode=0;
+$('barname').textContent=all.length+' 个场景';
+$('subtitle').textContent=all[0].clip+'　/　视野 '+(D.fov??'—')+'°　/　'+R.summary.length*3+' 组同刻对照';
+function render(){
+ let c=current,t=Object.keys(c.frames).map(Number).sort((a,b)=>a-b)[which],v=c.frames[t],m=v.metrics,cam=v.on.camera;
+ if(!m)mode=0;
+ [...$('modes').children].forEach((b,i)=>b.disabled=!m&&i>0);mark($('modes'),mode);mark($('shots'),which);
+ const url=k=>c.scene+'/'+v[k].file;
+ $('a').href=$('on').src=url(mode===1?'off':'on');$('b').hidden=mode!==2;
+ if(mode===2)$('b').href=$('off').src=url('off');
+ if(mode===3)$('on').src='data:image/png;base64,'+v.mask;
+ $('label').textContent=['实际视野','隐藏目标地面预警','实际视野','青色变化 · 橙色强变化'][mode];
+ $('tick').textContent='第 '+t+' 刻　/　'+(t<c.warning?'预警前':t===c.hit?'命中':('距命中 '+(c.hit-t)+' 刻'));
+ $('note').textContent=m?(m.percent<.02?'地面提示变化极少，建议复核':'地面提示变化 '+m.percent.toFixed(3)+'%'):'生命值 '+c.beforeHp+' → '+v.hp;
+ $('note').className=m&&m.percent<.02?'warm':'';
+ $('camera').textContent='俯仰 '+cam.pitch+'°　滚转 '+cam.roll+'°　'+cam.particles;
+ $('details').replaceChildren();
+ for(const [label,value] of [['变化像素',m?.pixels],['强变化像素',m?.strong],['平均明度差',m?.meanLumaDelta],['当前生命值',v.hp]]){
+ const cell=node($('details'),'div','');node(cell,'small',label);node(cell,'span',value?.toLocaleString()??'—')}
+}
+function select(i){
+ current=all[i];mark($('cases'),i);let c=current;
+ $('scene').textContent=titles[c.scene]||c.scene;$('description').textContent=c.description||'';
+ $('shots').replaceChildren();
+ Object.keys(c.frames).map(Number).sort((a,b)=>a-b).forEach((t,j)=>{
+ const b=node($('shots'),'button',''),im=node(b,'img','');im.src=c.scene+'/'+c.frames[t].on.file;im.alt='';
+ node(b,'span',t+' · '+['蓄力','预警','中段','命中前','命中'][j]);b.onclick=()=>{which=j;render()}
+ });render()
+}
+all.forEach((c,i)=>{let b=node($('cases'),'button',''),line=node(b,'span','');line.className='split';node(line,'b',titles[c.scene]||c.scene);
+ let q=mid(c),v=node(line,'span',q.toFixed(3)+'%');v.className=q<.02?'mono warm':'mono';let bar=node(b,'span','');bar.className='bar';node(bar,'i','').style.width=(100*q/biggest)+'%';b.onclick=()=>select(i)});
+[...$('modes').children].forEach((b,i)=>b.onclick=()=>{mode=i;render()});select(Math.max(0,all.findIndex(c=>c.scene==='minimal')))
+</script></body></html>

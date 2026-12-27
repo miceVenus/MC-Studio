@@ -1,0 +1,103 @@
+import java.nio.file.Files
+
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+group = 'dev.blockstudio'
+version = '0.1.0'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('jar') {
+    from('../LICENSE') { into 'META-INF' }
+}
+repositories { mavenCentral() }
+
+def probe = providers.gradleProperty('probe').isPresent()
+def assetDir = providers.gradleProperty('structureResources')
+def sample = providers.gradleProperty('structureId').getOrElse('blockstudio:probe')
+def snapshot = providers.gradleProperty('catalogFile').getOrElse("build/catalog.json")
+def sandbox = providers.gradleProperty('liveDir')
+def clientIndex = providers.gradleProperty('clientIndex')
+def liveFolder = sandbox.isPresent() ? file(sandbox.get()) : null
+def client = clientIndex.isPresent()
+
+neoForge {
+    version = '21.1.268'
+    mods { blockstudio { sourceSet sourceSets.main } }
+    runs {
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = liveFolder ? new File(liveFolder,'server') : file('run-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'blockstudio,' + sample.tokenize(':')[0]
+            systemProperty 'blockstudio.sample', sample
+            if (liveFolder) systemProperty 'blockstudio.live', liveFolder.absolutePath
+            systemProperty 'blockstudio.worldgen', providers.gradleProperty('probeWorldgen').isPresent().toString()
+            if (providers.gradleProperty('upgradeDir').isPresent()) {
+                systemProperty 'blockstudio.upgrade', file(providers.gradleProperty('upgradeDir').get()).absolutePath
+            }
+            systemProperty 'blockstudio.catalog', file(snapshot).absolutePath
+            systemProperty 'blockstudio.probeReport', layout.buildDirectory.dir('verification').get().asFile.absolutePath
+        }
+        if (client) {
+            if (!liveFolder) throw new GradleException('A local sandbox session directory is required')
+            clientSandbox {
+                type='client'
+                gameDirectory = new File(liveFolder,'client')
+                systemProperty 'blockstudio.live', liveFolder.absolutePath
+                systemProperty 'blockstudio.boot', 'true'
+                systemProperty 'blockstudio.hidden', (!providers.gradleProperty('showClient').isPresent()).toString()
+                systemProperty 'blockstudio.catalog', file(snapshot).absolutePath
+                jvmArgument '-Xmx4G'
+                programArguments.addAll('--width','1280','--height','800','--username','BlockStudioDev')
+            }
+        }
+    }
+}
+if (probe || client) {
+    // GameTestServer runs without client assets. Supply the two unused launcher
+    // fields locally so NeoForm does not fetch the client asset index or files.
+    tasks.named('downloadAssets') { enabled = false }
+    tasks.named('prepareGameTestServerRun') { assetProperties.set(file('server.properties.stub')) }
+    if (System.getProperty('os.name').startsWith('Windows')) {
+        configurations.configureEach { exclude group: 'io.netty', module: 'netty-transport-native-epoll' }
+    }
+    if (probe) {
+        sourceSets.main.java.srcDir 'src/probe/java'
+        sourceSets.main.resources.srcDir 'src/probe/resources'
+    }
+    if (client) {
+        def index = file(clientIndex.get())
+        if (!index.isFile() || !index.name.endsWith('.json')) throw new GradleException('Expected local Minecraft asset index')
+        def properties = new File(liveFolder,'client-assets.properties')
+        properties.text = "assets_root=${index.parentFile.parentFile.absolutePath.replace('\\','/')}\nasset_index=${index.name.dropRight(5)}\n"
+        tasks.named('prepareClientSandboxRun') { assetProperties.set(properties) }
+    }
+    if (providers.gradleProperty('probeMods').isPresent()) {
+        def modDir = file(providers.gradleProperty('probeMods').get())
+        if (!modDir.isDirectory()) throw new GradleException("Missing probeMods directory: " + modDir)
+        dependencies { runtimeOnly fileTree(dir: modDir, include: '*.jar') }
+    }
+    if (assetDir.isPresent()) {
+        sourceSets.main.resources.srcDir file(assetDir.get())
+    }
+    // A development fixture build must never leak into the distributable bridge.
+    tasks.named('jar') { enabled = false }
+}
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    def reports = layout.buildDirectory.dir('verification')
+    def rotations = ['NONE', 'CLOCKWISE_90', 'CLOCKWISE_180', 'COUNTERCLOCKWISE_90']
+    doFirst {
+        if (!probe) throw new GradleException('Run with -Pprobe to compile the isolated fixtures')
+        rotations.each { r -> Files.deleteIfExists(reports.get().file(r + '.json').asFile.toPath()) }
+    }
+    doLast {
+        // Some FML startup failures return 0 without executing a single test.
+        rotations.each { r ->
+            def report = reports.get().file(r + '.json').asFile
+            if (!report.isFile() || new groovy.json.JsonSlurper().parse(report).id != sample)
+                throw new GradleException("No verified GameTest result for $sample at $r. Inspect run-gametest/logs/latest.log")
+        }
+    }
+}

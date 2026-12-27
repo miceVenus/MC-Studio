@@ -1,0 +1,539 @@
+{
+  "format": "battlestudio/1",
+  "id": "entity_timeline",
+  "title": "水晶螃蟹 · 动画与战斗时间轴",
+  "camera": {
+    "pos": [
+      -8,
+      4.6,
+      8.1
+    ],
+    "look": [
+      0,
+      1.65,
+      1.9
+    ],
+    "fov": 37,
+    "frames": 12,
+    "boxes": false
+  },
+  "cases": [
+    {
+      "id": "TIDE-01",
+      "title": "潮汐重击 · 锁定、扫掠与延迟击退",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 40,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        }
+      ],
+      "frames": [
+        0,
+        8,
+        15,
+        16,
+        23,
+        24,
+        28,
+        31,
+        40
+      ],
+      "expect": [
+        {
+          "event": "timeline",
+          "at": 0,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "start",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 8,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "lock",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 16,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "warning",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 24,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "damage",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 28,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "knockback",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 40,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "end",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "actor": "crab",
+          "where": {
+            "cue.track": "fx"
+          },
+          "count": 6
+        },
+        {
+          "event": "timeline",
+          "actor": "crab",
+          "where": {
+            "cue.socket": "impact_origin",
+            "cue.track": "sound"
+          },
+          "at": 24,
+          "count": 1
+        },
+        {
+          "event": "warning",
+          "actor": "crab",
+          "at": 16,
+          "where": {
+            "volume": "dive"
+          },
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "at": 24,
+          "where": {
+            "source": "crab",
+            "amount": 8
+          },
+          "count": 1
+        },
+        {
+          "event": "skill.knockback",
+          "actor": "crab",
+          "at": 28,
+          "where": {
+            "count": 1
+          },
+          "count": 1
+        },
+        {
+          "path": "frames.23.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "path": "frames.24.server.Diver.hp",
+          "eq": 12
+        },
+        {
+          "path": "frames.15.client.entities.crab.visual.decal",
+          "eq": false
+        },
+        {
+          "path": "frames.16.client.entities.crab.visual.decal",
+          "eq": true
+        },
+        {
+          "path": "final.crab.state.phase",
+          "eq": "idle"
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            0,
+            8,
+            15,
+            16,
+            23,
+            24,
+            28,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TIDE-02",
+      "title": "站在旧圆内、挥钳路径外",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 29,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "op": "move",
+          "at": 18,
+          "id": "Diver",
+          "pos": [
+            0.9,
+            0,
+            3.65
+          ]
+        }
+      ],
+      "frames": [
+        23,
+        24
+      ],
+      "expect": [
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "count": 0
+        },
+        {
+          "path": "frames.23.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "path": "frames.24.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "event": "hit.check",
+          "actor": "crab",
+          "at": 24,
+          "where": {
+            "result": "outside"
+          },
+          "count": 1
+        },
+        {
+          "event": "skill.knockback",
+          "actor": "crab",
+          "at": 28,
+          "where": {
+            "count": 0
+          },
+          "count": 1
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            23,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TIDE-03",
+      "title": "只命中扫掠中段，避开最终钳尖",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 29,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "op": "move",
+          "at": 18,
+          "id": "Diver",
+          "pos": [
+            -1.5,
+            0,
+            3.65
+          ]
+        }
+      ],
+      "frames": [
+        23,
+        24
+      ],
+      "expect": [
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "count": 1
+        },
+        {
+          "path": "frames.23.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "path": "frames.24.server.Diver.hp",
+          "eq": 12
+        },
+        {
+          "event": "hit.check",
+          "actor": "crab",
+          "at": 24,
+          "where": {
+            "result": "hit"
+          },
+          "count": 1
+        },
+        {
+          "event": "skill.knockback",
+          "actor": "crab",
+          "at": 28,
+          "where": {
+            "count": 1
+          },
+          "count": 1
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            23,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TIDE-04",
+      "title": "第 8 刻重新瞄准，随后锁定落点",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 25,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "op": "move",
+          "at": 4,
+          "id": "Diver",
+          "pos": [
+            3.65,
+            0,
+            0
+          ]
+        },
+        {
+          "op": "move",
+          "at": 12,
+          "id": "Diver",
+          "pos": [
+            0,
+            0,
+            3.65
+          ]
+        }
+      ],
+      "frames": [
+        7,
+        8,
+        16,
+        24
+      ],
+      "expect": [
+        {
+          "event": "skill.lock",
+          "actor": "crab",
+          "at": 8,
+          "count": 1
+        },
+        {
+          "path": "frames.7.server.crab.state.heading",
+          "near": [
+            0,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.8.server.crab.state.heading",
+          "near": [
+            -90,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.24.server.crab.state.heading",
+          "near": [
+            -90,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.16.server.crab.state.center",
+          "eq": "$frames.8.server.crab.state.center"
+        },
+        {
+          "path": "final.Diver.hp",
+          "eq": 20
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            7,
+            8,
+            16,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TIDE-05",
+      "title": "非战斗动作单次播放 · 无伤害与冷却",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 20,
+      "timeline": [
+        {
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "action": "play",
+          "clip": "walk",
+          "id": "crab",
+          "at": 0
+        }
+      ],
+      "frames": [
+        0,
+        10,
+        20
+      ],
+      "expect": [
+        {
+          "event": "animation.start",
+          "at": 0,
+          "actor": "crab",
+          "count": 1
+        },
+        {
+          "path": "frames.10.server.crab.state.phase",
+          "eq": "playback"
+        },
+        {
+          "event": "animation.end",
+          "at": 20,
+          "actor": "crab",
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "count": 0
+        },
+        {
+          "event": "warning",
+          "count": 0
+        },
+        {
+          "path": "final.crab.state.phase",
+          "eq": "idle"
+        },
+        {
+          "path": "final.crab.state.cooldown",
+          "eq": 0
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            0,
+            10
+          ]
+        }
+      ]
+    }
+  ],
+  "fixtures": {
+    "duel": [
+      {
+        "op": "player",
+        "id": "Diver",
+        "pos": [
+          0,
+          0,
+          3.65
+        ],
+        "yaw": 180
+      },
+      {
+        "op": "step",
+        "ticks": 62
+      },
+      {
+        "op": "spawn",
+        "id": "crab",
+        "type": "entitystudio:crystal_crab",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "ai": false,
+        "yaw": 0
+      },
+      {
+        "op": "step",
+        "ticks": 2
+      }
+    ]
+  }
+}

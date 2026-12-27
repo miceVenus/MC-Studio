@@ -1,0 +1,7 @@
+[
+  {"material": "jade", "state": "minecraft:dark_prismarine"},
+  {"material": "jade", "state": "minecraft:dark_prismarine_slab"},
+  {"material": "jade", "state": "minecraft:dark_prismarine_stairs"},
+  {"material": "gold", "state": "minecraft:gold_block"},
+  {"material": "crystal", "state": "minecraft:sea_lantern"}
+]

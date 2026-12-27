@@ -1,0 +1,25 @@
+{
+  "performance": true,
+  "entities": [
+    {
+      "id": "crystal_crab",
+      "motion": "crab_motion.json",
+      "groups": {"crest": ["spire_0", "spire_1", "spire_2", "spire_3", "spire_4"]},
+      "qa": {"subtrees":["hip_left_0","hip_right_0"]}
+    },
+    {
+      "id": "plume_runner",
+      "source": "../out/plume_runner/plume_runner.json",
+      "motion": "../out/plume_runner/motion.json",
+      "performance": {"keep":["tail_6", "head","foot_left","foot_right"]},
+      "qa": {"subtrees":["thigh_left","thigh_right"]}
+    }
+  ],
+  "replacements": [
+    {
+      "target":"minecraft:chicken",
+      "model":"plume_runner",
+      "conditions":{"dimension":"minecraft:overworld", "baby":false,"named":false,"leashed":false,"passenger":false,"vehicle":false,"owned":false,"tamed":false}
+    }
+  ]
+}

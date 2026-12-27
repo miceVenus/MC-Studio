@@ -1,0 +1,54 @@
+{
+  "format": "blockstudio.markers/1",
+  "id": "lab:altar",
+  "size": [
+    7,
+    3,
+    7
+  ],
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "markers": {
+    "guardian": {
+      "at": [
+        3,
+        1,
+        3
+      ],
+      "kind": "spawn",
+      "data": {
+        "entity": "entitystudio:crystal_crab"
+      },
+      "uid": "@guardian",
+      "group": "",
+      "world": [
+        3,
+        1,
+        3
+      ]
+    },
+    "offering": {
+      "at": [
+        3,
+        0,
+        3
+      ],
+      "kind": "altar",
+      "data": {
+        "offer": "minecraft:amethyst_shard"
+      },
+      "uid": "@offering",
+      "group": "",
+      "world": [
+        3,
+        0,
+        3
+      ]
+    }
+  },
+  "count": 2,
+  "sha256": "74e3d69cb80e9535b8017229ae1dc20e732698215eca797461a406e49c963741"
+}

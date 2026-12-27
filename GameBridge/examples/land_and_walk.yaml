@@ -1,0 +1,13 @@
+name: 平台落地与前进
+dimension: minecraft:overworld
+mode: survival
+steps:
+  - teleport: {pos: [0.5, 211, 0.5], yaw: 0, pitch: 0, anchor: false}
+  - act_until: {until: {grounded: true, ready: true}, stable: 3, ticks: 80}
+  - act_until:
+      keys: [forward]
+      yaw: 0
+      until: {region: [[-2, 207, 4], [2, 209, 9]]}
+      ticks: 120
+      stuck: 30
+  - screenshot: arrival

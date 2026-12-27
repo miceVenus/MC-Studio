@@ -1,0 +1,22 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+group='dev.vfxstudio'
+version='1.0.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8' }
+repositories { mavenCentral() }
+neoForge { version='21.1.268' }
+def entity = file(providers.gradleProperty('entityJar').getOrElse('libs/entitystudio.jar'))
+tasks.named('compileJava') {
+    doFirst {
+        if (!entity.isFile()) throw new GradleException('Provide -PentityJar=<absolute path to the EntityStudio runtime JAR>')
+    }
+}
+dependencies { compileOnly files(entity) }
+tasks.withType(Jar).configureEach {
+    from('../../../LICENSE') { into 'META-INF' }
+    preserveFileTimestamps=false
+    reproducibleFileOrder=true
+}

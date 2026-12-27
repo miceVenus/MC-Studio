@@ -1,0 +1,9 @@
+[
+  {"op":"clip","name":"reef_salute","length":32},
+  {"op":"key","clip":"reef_salute","bone":"claw_right","tick":8,"rotate":[-46,15,-18]},
+  {"op":"key","clip":"reef_salute","bone":"claw_right","tick":16,"rotate":[-52,5,12]},
+  {"op":"key","clip":"reef_salute","bone":"pincer_right","tick":16,"rotate":[19,0,0]},
+  {"op":"socket","name":"salute_tip","bone":"claw_right","offset":[0,2,22]},
+  {"op":"volume","name":"salute_path","kind":"sweep","role":"guide","socket":"salute_tip","clip":"reef_salute","radius":3,"history":6,"samples":4},
+  {"op":"cue","clip":"reef_salute","id":"crest","tick":16,"track":"fx","action":"reef/crest","socket":"salute_tip"}
+]

@@ -1,0 +1,809 @@
+{
+  "format": "battlestudio/1",
+  "id": "crystal_crab",
+  "title": "水晶螃蟹 · 潮礁试炼",
+  "camera": {
+    "pos": [-9, 5.3, 7.5],
+    "look": [0, 1.58, 1.8],
+    "fov": 36,
+    "frames": 10,
+    "boxes": false
+  },
+  "fixtures": {
+    "duel": [
+      { "op": "player", "id": "Diver", "pos": [0, 0, 3.65], "yaw": 180 },
+      { "op": "step", "ticks": 62 },
+      { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+      { "op": "step", "ticks": 2 }
+    ]
+  },
+  "cases": [
+    {
+      "id": "CRAB-01",
+      "title": "潮间带 · 实体注册与昼夜外观",
+      "setup": [
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 3 }
+      ],
+      "ticks": 12,
+      "timeline": [
+        { "at": 6, "op": "time", "value": 13700 }
+      ],
+      "expect": [
+        { "path": "final.crab.type", "eq": "entitystudio:crystal_crab" },
+        { "path": "final.crab.hp", "eq": 64 },
+        { "path": "final.crab.armor", "eq": 6 },
+        { "path": "final.crab.state.stage", "eq": 0, "note": "普通生成不启用 Boss 血条" },
+        { "path": "frames.0.client.entities.crab.visual.phase", "eq": "idle" },
+        { "path": "frames.12.client.entities.crab.visual.phase", "eq": "idle" },
+        { "path": "frames.12.client.width", "eq": "$frames.0.client.width" }
+      ],
+      "camera": {
+        "pos": [-5.8, 3.2, 8.4],
+        "look": [0, 1.74, 0.7],
+        "fov": 30,
+        "frames": 12
+      },
+      "frames": [0, 12]
+    },
+    {
+      "id": "CRAB-02",
+      "title": "晶钳重击 · 逐帧同步与单次伤害",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 36,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" }
+      ],
+      "expect": [
+        { "event": "skill.start", "actor": "crab", "at": 0, "where": { "skill": "slam", "hit": 16 }, "count": 1 },
+        { "event": "warning", "actor": "crab", "at": 0, "where": { "radius": 1.85 }, "count": 1 },
+        { "event": "impact", "actor": "crab", "at": 16, "count": 1 },
+        { "event": "damage", "actor": "Diver", "count": 1 },
+        { "event": "damage", "actor": "Diver", "at": 16, "where": { "source": "crab", "amount": 8 }, "count": 1 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 1 }, "count": 1 },
+        { "path": "final.Diver.hp", "eq": 12 },
+        { "path": "frames.15.server.Diver.hp", "eq": 20, "note": "命中前一刻不扣血" },
+        { "path": "frames.16.server.Diver.hp", "eq": 12 },
+        { "path": "final.crab.state.cooldown", "eq": 46 },
+        { "event": "skill.end", "actor": "crab", "at": 36, "count": 1 },
+        { "sync": "crab", "ticks": [0, 8, 13, 15, 16, 17, 22, 30], "note": "客户端与服务端的帧、阶段、命中时刻、圈心和半径一致" }
+      ],
+      "frames": [0, 8, 13, 15, 16, 17, 22, 30, 36]
+    },
+    {
+      "id": "CRAB-03",
+      "title": "侧移躲避 · 落点保持锁定",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 25,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 6, "op": "act", "id": "Diver", "action": "move", "delta": [0.28, 0, 0], "ticks": 9 }
+      ],
+      "expect": [
+        { "path": "final.Diver.hp", "eq": 20 },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 0 }, "count": 1 },
+        { "event": "hit.check", "actor": "crab", "at": 16, "where": { "result": "outside" }, "count": 1 },
+        { "path": "final.Diver.pos.0", "near": [2.52, 0.01] },
+        { "sync": "crab", "ticks": [8, 16], "note": "客户端与服务端的帧、阶段、命中时刻、圈心和半径一致" }
+      ],
+      "frames": [6, 8, 16, 19]
+    },
+    {
+      "id": "CRAB-04",
+      "title": "判定边界 · 1.85 格压线",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 18,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 7, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] }
+      ],
+      "expect": [
+        { "path": "final.Diver.hp", "eq": 12 },
+        { "event": "damage", "actor": "Diver", "at": 16, "where": { "source": "crab", "amount": 8 }, "count": 1 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 1 }, "count": 1 },
+        { "event": "hit.check", "actor": "crab", "at": 16, "where": { "result": "hit" }, "count": 1 }
+      ],
+      "frames": [16],
+      "camera": {
+        "pos": [0, 12, 6],
+        "look": [0, 0.9, 2.8],
+        "fov": 41,
+        "frames": 10,
+        "boxes": true
+      }
+    },
+    {
+      "id": "CRAB-05",
+      "title": "判定边界 · 1.86 格越界",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 18,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 7, "op": "move", "id": "Diver", "pos": [1.86, 0, 3.65] }
+      ],
+      "expect": [
+        { "path": "final.Diver.hp", "eq": 20 },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 0 }, "count": 1 },
+        { "event": "hit.check", "actor": "crab", "at": 16, "where": { "result": "outside" }, "count": 1 }
+      ],
+      "frames": [16],
+      "camera": {
+        "pos": [0, 12, 6],
+        "look": [0, 0.9, 2.8],
+        "fov": 41,
+        "frames": 10,
+        "boxes": true
+      }
+    },
+    {
+      "id": "CRAB-06",
+      "title": "临时掩体 · 落钳前围起石墙",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 20,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 9, "op": "block", "pos": [0, 0, 2], "type": "minecraft:stone" },
+        { "at": 9, "op": "block", "pos": [0, 1, 2], "type": "minecraft:stone" },
+        { "at": 9, "op": "block", "pos": [0, 2, 2], "type": "minecraft:stone" }
+      ],
+      "expect": [
+        { "path": "final.Diver.hp", "eq": 20 },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "hit.check", "actor": "crab", "at": 16, "where": { "result": "cover" }, "count": 1 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 0 }, "count": 1 }
+      ],
+      "frames": [8, 16]
+    },
+    {
+      "id": "CRAB-07",
+      "title": "低空穿越 · 仍在垂直范围内",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 18,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 5, "op": "act", "id": "Diver", "action": "fly", "delta": [0, 0.2, 0], "ticks": 9 }
+      ],
+      "expect": [
+        { "path": "final.Diver.hp", "eq": 12 },
+        { "event": "damage", "actor": "Diver", "at": 16, "where": { "source": "crab", "amount": 8 }, "count": 1 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 1 }, "count": 1 },
+        { "path": "final.Diver.pos.1", "near": [1.8, 0.02] }
+      ],
+      "frames": [15, 16]
+    },
+    {
+      "id": "CRAB-08",
+      "title": "高空脱离 · 超出垂直范围",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 18,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 6, "op": "move", "id": "Diver", "pos": [0, 2.5, 3.65] }
+      ],
+      "expect": [
+        { "path": "final.Diver.hp", "eq": 20 },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "hit.check", "actor": "crab", "at": 16, "where": { "result": "height" }, "count": 1 },
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 0 }, "count": 1 }
+      ],
+      "frames": [16]
+    },
+    {
+      "id": "CRAB-09",
+      "title": "四人同场 · 圈内三人各结算一次",
+      "capture": {
+        "views": {
+          "overhead": {"pos":[0,14,5.5],"look":[0,0.9,2.3],"fov":42,"boxes":true}
+        }
+      },
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 0, 3.65], "yaw": 180 },
+        { "op": "player", "id": "Reef", "pos": [-1.3, 0, 3.65], "yaw": 180 },
+        { "op": "player", "id": "Pearl", "pos": [1.3, 0, 3.65], "yaw": 180 },
+        { "op": "player", "id": "Gull", "pos": [0, 0, 6.2], "yaw": 180 },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 2 }
+      ],
+      "ticks": 20,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" }
+      ],
+      "expect": [
+        { "event": "settled", "actor": "crab", "at": 16, "where": { "hits": 3 }, "count": 1 },
+        { "path": "final.Diver.hp", "eq": 12 },
+        { "path": "final.Reef.hp", "eq": 12 },
+        { "path": "final.Pearl.hp", "eq": 12 },
+        { "path": "final.Gull.hp", "eq": 20 },
+        { "event": "damage", "count": 3 },
+        { "event": "damage", "actor": "Diver", "at": 16, "where": { "source": "crab" }, "count": 1 },
+        { "event": "damage", "actor": "Reef", "at": 16, "where": { "source": "crab" }, "count": 1 },
+        { "event": "damage", "actor": "Pearl", "at": 16, "where": { "source": "crab" }, "count": 1 }
+      ],
+      "frames": [8, 16, 18]
+    },
+    {
+      "id": "CRAB-10",
+      "title": "中途击杀 · 取消未结算技能",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 34,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 10, "op": "hurt", "id": "crab", "amount": 500, "source": "Diver" }
+      ],
+      "expect": [
+        { "event": "death", "actor": "crab", "at": 10, "count": 1 },
+        { "event": "skill.cancel", "actor": "crab", "at": 10, "where": { "reason": "death" }, "count": 1 },
+        { "event": "impact", "actor": "crab", "count": 0 },
+        { "path": "final.Diver.hp", "eq": 20 },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "path": "final.crab.alive", "eq": false }
+      ],
+      "frames": [9, 12, 32]
+    },
+    {
+      "id": "CRAB-11",
+      "title": "热调参数 · 本次快照与下次生效",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 72,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 8, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "tune", "hit": 9, "damage": 3, "radius": 2.25, "recovery": 13, "cooldown": 18 },
+        { "at": 40, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "force": true, "target": "Diver" }
+      ],
+      "expect": [
+        { "event": "damage", "actor": "Diver", "at": 16, "where": { "source": "crab", "amount": 8 }, "count": 1 },
+        { "event": "damage", "actor": "Diver", "at": 49, "where": { "amount": 3 }, "count": 1 },
+        { "event": "skill.start", "actor": "crab", "at": 40, "where": { "hit": 9, "damage": 3 }, "count": 1 },
+        { "event": "skill.end", "actor": "crab", "at": 62, "where": { "cooldown": 18 }, "count": 1 },
+        { "path": "final.Diver.hp", "eq": 9 },
+        { "path": "final.crab.state.casts", "eq": 2 },
+        { "sync": "crab", "ticks": [8, 16, 40, 48, 49], "note": "客户端与服务端的帧、阶段、命中时刻、圈心和半径一致" }
+      ],
+      "frames": [8, 16, 40, 48, 49]
+    },
+    {
+      "id": "CRAB-12",
+      "title": "护甲减免 · 铁胸甲承伤",
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 0, 3.65], "yaw": 180 },
+        { "op": "modify", "id": "Diver", "equipment": { "chest": "minecraft:iron_chestplate" } },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 2 }
+      ],
+      "ticks": 20,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" }
+      ],
+      "expect": [
+        { "event": "damage", "actor": "Diver", "at": 16, "where": { "original": 8, "kind": "mob" }, "count": 1 },
+        { "path": "final.Diver.hp", "gt": 12 },
+        { "path": "final.Diver.hp", "lt": 20 },
+        { "path": "final.Diver.armor", "ge": 6 }
+      ],
+      "frames": [17]
+    },
+    {
+      "id": "CRAB-13",
+      "title": "中立 AI · 受击后自行追击与反击",
+      "capture": {"events":["skill.start","impact"],"limit":4,
+                  "views":{"route":{"pos":[-3,12,8],"look":[0,0.5,4.6],"fov":56,"paths":true,"rays":true}}},
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 0, 9], "yaw": 180 },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": true, "yaw": 0 }
+      ],
+      "ticks": 95,
+      "timeline": [
+        { "at": 8, "op": "hurt", "id": "crab", "amount": 2, "source": "Diver" }
+      ],
+      "expect": [
+        { "path": "initial.crab.target", "eq": "" },
+        { "event": "damage", "actor": "crab", "at": 8, "count": 1 },
+        { "event": "target", "actor": "crab", "where": { "target": "Diver" } },
+        { "event": "skill.start", "actor": "crab" },
+        { "event": "damage", "actor": "Diver", "where": { "source": "crab" } },
+        { "path": "final.crab.pos.2", "gt": 2 }
+      ],
+      "frames": [0, 22, 36, 52, 78],
+      "camera": {
+        "pos": [-10, 6.9, 11.5],
+        "look": [0, 1.15, 5],
+        "fov": 43,
+        "frames": 10,
+        "boxes": false
+      }
+    },
+    {
+      "id": "CRAB-14",
+      "title": "自然刷新 · 群系注入与夜间沙地条件",
+      "setup": [],
+      "ticks": 4,
+      "timeline": [
+        { "at": 0, "op": "block", "pos": [0, -1, 0], "type": "minecraft:sand" },
+        { "at": 0, "op": "time", "value": 6000 },
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "type": "entitystudio:crystal_crab", "action": "placement", "pos": [0, 0, 0], "as": "day" },
+        { "at": 1, "op": "time", "value": 15000 },
+        { "at": 1, "op": "plugin", "plugin": "entitystudio", "type": "entitystudio:crystal_crab", "action": "placement", "pos": [0, 0, 0], "as": "night" },
+        { "at": 2, "op": "block", "pos": [0, -1, 0], "type": "minecraft:stone" },
+        { "at": 2, "op": "plugin", "plugin": "entitystudio", "type": "entitystudio:crystal_crab", "action": "placement", "pos": [0, 0, 0], "as": "rock" }
+      ],
+      "expect": [
+        { "path": "result.day.allowed", "eq": false },
+        { "path": "result.night.allowed", "eq": true },
+        { "path": "result.rock.allowed", "eq": false },
+        { "path": "result.night.biomePools", "contains": "minecraft:beach" },
+        { "path": "result.night.biomePools", "contains": "minecraft:snowy_beach" }
+      ],
+      "style": "flat"
+    },
+    {
+      "id": "CRAB-15",
+      "title": "BlockStudio 祭坛 · 两人同时献祭只生成一只",
+      "setup": [
+        { "op": "paste", "template": "altar.nbt", "markers": "altar.markers.json", "pos": [-3, -1, -3], "as": "stage" },
+        { "op": "player", "id": "Diver", "pos": [0, 0, 3.4], "yaw": 180 },
+        { "op": "player", "id": "Pearl", "pos": [3.4, 0, 0], "yaw": 180 },
+        { "op": "modify", "id": "Diver", "equipment": { "mainhand": "$result.stage.markers.offering.data.offer" } },
+        { "op": "modify", "id": "Pearl", "equipment": { "mainhand": "$result.stage.markers.offering.data.offer" } },
+        { "op": "step", "ticks": 3 }
+      ],
+      "ticks": 8,
+      "timeline": [
+        { "at": 0, "op": "act", "id": "Diver", "action": "interact", "pos": "$result.stage.markers.offering.at", "as": "DiverUsed" },
+        { "at": 0, "op": "act", "id": "Pearl", "action": "interact", "pos": "$result.stage.markers.offering.at", "as": "PearlUsed" },
+        { "at": 1, "op": "list", "type": "entitystudio:crystal_crab", "as": "one" },
+        { "at": 1, "op": "attach", "id": "crab", "uuid": "$result.one.entities.0.uuid" }
+      ],
+      "expect": [
+        { "event": "altar", "at": 0, "count": 1 },
+        { "path": "result.one.count", "eq": 1 },
+        { "path": "result.DiverUsed.count", "eq": 0 },
+        { "path": "result.PearlUsed.count", "eq": 1 },
+        { "path": "final.crab.type", "eq": "$result.stage.markers.guardian.data.entity" },
+        { "path": "final.crab.state.stage", "eq": 1, "note": "祭坛守卫进入首阶段" },
+        { "path": "final.crab.alive", "eq": true }
+      ],
+      "frames": [3, 8],
+      "camera": {
+        "pos": [-6.6, 6.8, 9.1],
+        "look": [0.3, 1, 1.1],
+        "fov": 39,
+        "frames": 10,
+        "boxes": false
+      }
+    },
+    {
+      "id": "CRAB-16",
+      "title": "玩家筑墙 · 消耗方块挡下攻击后拆除",
+      "camera": {"pos":[-8,3.7,6],"look":[0,1.45,2.3],"fov":42,"rays":true},
+      "setup": [
+        "duel"
+      ],
+      "ticks": 26,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "modify",
+          "id": "Diver",
+          "equipment": {
+            "mainhand": {
+              "type": "minecraft:stone",
+              "count": 3
+            }
+          }
+        },
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 2, "op": "act", "action": "move", "id": "Diver", "delta": [0, 0, 0.2], "ticks": 4 },
+        { "at": 7, "op": "act", "action": "interact", "id": "Diver", "pos": [0, -1, 3] },
+        { "at": 8, "op": "act", "action": "interact", "id": "Diver", "pos": [0, 0, 3] },
+        { "at": 9, "op": "act", "action": "interact", "id": "Diver", "pos": [0, 1, 3] },
+        { "at": 12, "op": "block", "pos": [0, 1, 3], "as": "cover" },
+        {
+          "at": 19,
+          "op": "modify",
+          "id": "Diver",
+          "equipment": {
+            "mainhand": {
+              "type": "minecraft:diamond_pickaxe",
+              "count": 1
+            }
+          }
+        },
+        { "at": 20, "op": "act", "action": "dig", "id": "Diver", "pos": [0, 2, 3] },
+        { "at": 22, "op": "block", "pos": [0, 2, 3], "as": "after" }
+      ],
+      "expect": [
+        { "path": "result.cover.type", "eq": "minecraft:stone" },
+        { "path": "frames.6.client.guides.0.blocked", "eq": false, "note": "搭墙前有无遮挡的视线" },
+        { "path": "frames.16.client.guides.0.blocked", "eq": true, "note": "搭墙后射线命中方块" },
+        { "path": "frames.15.server.Diver.count", "eq": 0 },
+        { "event": "interact", "actor": "Diver", "count": 3 },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "cover" } },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "dig", "actor": "Diver", "count": 1 },
+        { "path": "result.after.type", "eq": "minecraft:air" }
+      ],
+      "frames": [6, 15, 16, 23]
+    },
+    {
+      "id": "CRAB-17",
+      "title": "远程流派 · 持弓拉开距离与实箭碰撞",
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 0, 7], "yaw": 180 },
+        {
+          "op": "modify",
+          "id": "Diver",
+          "equipment": {
+            "mainhand": {
+              "type": "minecraft:bow",
+              "count": 1
+            }
+          }
+        },
+        { "op": "act", "action": "supply", "id": "Diver", "type": "minecraft:arrow", "count": 8 },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 2 }
+      ],
+      "ticks": 58,
+      "timeline": [
+        { "at": 0, "op": "act", "action": "ranged", "id": "Diver", "target": "crab", "speed": 0.25, "distance": 9, "ticks": 55 }
+      ],
+      "expect": [
+        { "event": "shoot", "actor": "Diver", "count": 2 },
+        { "event": "projectile.impact", "count": 2, "where": { "target": "crab", "owner": "Diver" } },
+        { "event": "damage", "actor": "crab", "count": 2, "where": { "kind": "arrow", "source": "Diver" } },
+        { "path": "final.crab.hp", "lt": 64 },
+        { "path": "final.Diver.pos.2", "near": [9, 0.48] }
+      ],
+      "camera": {
+        "pos": [-10, 5.3, 11.5],
+        "look": [0, 1.4, 4.5],
+        "fov": 44,
+        "frames": 10,
+        "boxes": false
+      },
+      "frames": [12, 25, 40],
+      "capture": {
+        "events": [
+          "shoot",
+          "projectile.impact"
+        ],
+        "limit": 6
+      }
+    },
+    {
+      "id": "CRAB-18",
+      "title": "盾牌格挡 · 持盾面向落钳方向",
+      "capture": {"views":{"diver":{"mode":"first","follow":"Diver","fov":76},
+                           "chase":{"mode":"third","follow":"Diver","fov":68}}},
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 0, 3.65], "yaw": 180 },
+        {
+          "op": "modify",
+          "id": "Diver",
+          "equipment": {
+            "mainhand": {
+              "type": "minecraft:shield",
+              "count": 1
+            }
+          }
+        },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 2 }
+      ],
+      "ticks": 24,
+      "timeline": [
+        { "at": 0, "op": "act", "action": "aim", "id": "Diver", "target": "crab" },
+        { "at": 0, "op": "act", "action": "use", "id": "Diver" },
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 20, "op": "act", "action": "release", "id": "Diver" }
+      ],
+      "expect": [
+        { "path": "frames.13.server.Diver.blocking", "eq": true },
+        { "path": "final.Diver.hp", "eq": 20 },
+        { "event": "shield", "actor": "Diver", "count": 1, "where": { "blocked": true } },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 16, "where": { "amount": 0, "blocked": 8, "original": 8 } }
+      ],
+      "frames": [13, 16, 23]
+    },
+    {
+      "id": "CRAB-19",
+      "title": "近战流派 · 接近目标并按攻击间隔挥剑",
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 0, 8], "yaw": 180 },
+        {
+          "op": "modify",
+          "id": "Diver",
+          "equipment": {
+            "mainhand": {
+              "type": "minecraft:iron_sword",
+              "count": 1
+            }
+          }
+        },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 2 }
+      ],
+      "ticks": 65,
+      "timeline": [
+        { "at": 0, "op": "act", "action": "melee", "id": "Diver", "target": "crab", "speed": 0.21, "ticks": 60 }
+      ],
+      "expect": [
+        { "event": "damage", "actor": "crab", "minimum": 2, "where": { "source": "Diver" } },
+        { "path": "final.crab.hp", "lt": 55 },
+        { "path": "final.Diver.pos.2", "lt": 5 }
+      ],
+      "frames": [0, 22, 36, 58],
+      "camera": {
+        "pos": [-11, 6, 11],
+        "look": [0, 1.4, 3.5],
+        "fov": 42,
+        "frames": 10,
+        "boxes": false
+      }
+    },
+    {
+      "id": "CRAB-20",
+      "title": "鞘翅滑翔 · 空中离开落点",
+      "setup": [
+        { "op": "player", "id": "Diver", "pos": [0, 1.88, 3.65], "yaw": 180 },
+        { "op": "modify", "id": "Diver", "equipment": { "chest": "minecraft:elytra" } },
+        { "op": "step", "ticks": 62 },
+        { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+        { "op": "step", "ticks": 2 }
+      ],
+      "ticks": 22,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 4, "op": "act", "action": "glide", "id": "Diver", "delta": [0.29, -0.09, 0], "ticks": 14 }
+      ],
+      "expect": [
+        { "path": "frames.8.server.Diver.gliding", "eq": true },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "outside" } },
+        { "path": "final.Diver.hp", "eq": 20 }
+      ],
+      "frames": [0, 8, 16]
+    },
+    {
+      "id": "CRAB-21",
+      "title": "玩家离线 · 落点不再结算到旧玩家",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 26,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 9, "op": "remove", "id": "Diver" },
+        { "at": 18, "op": "player", "id": "Diver", "pos": [0, 0, 6], "yaw": 180 },
+        { "at": 19, "op": "list", "type": "minecraft:player", "as": "players" }
+      ],
+      "expect": [
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "event": "settled", "actor": "crab", "count": 1, "where": { "hits": 0 } },
+        { "path": "result.players.count", "eq": 1 },
+        { "path": "final.Diver.alive", "eq": true },
+        { "path": "final.Diver.hp", "eq": 20 }
+      ],
+      "frames": [8, 16, 22]
+    },
+    {
+      "id": "CRAB-22",
+      "title": "掩体 · 下半砖挡住射线",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 19,
+      "camera": {
+        "pos": [-7.6, 2.8, 5.8],
+        "look": [0, 1.4, 2.3],
+        "fov": 44,
+        "rays": true
+      },
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 1, "op": "act", "id": "Diver", "action": "move", "delta": [0, 0, 0.2], "ticks": 4 },
+        { "at": 8, "op": "block", "pos": [0, 1, 3], "type": "minecraft:stone_slab", "properties": { "type": "bottom" }, "as": "shield" }
+      ],
+      "frames": [7, 15, 16],
+      "expect": [
+        { "path": "result.shield.type", "eq": "minecraft:stone_slab" },
+        { "path": "frames.7.client.guides.0.blocked", "eq": false },
+        { "path": "frames.16.client.guides.0.blocked", "eq": true },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "cover" } },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "path": "final.Diver.hp", "eq": 20 }
+      ]
+    },
+    {
+      "id": "CRAB-23",
+      "title": "掩体 · 上半砖下方留有空隙",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 19,
+      "camera": {
+        "pos": [-7.6, 2.8, 5.8],
+        "look": [0, 1.4, 2.3],
+        "fov": 44,
+        "rays": true
+      },
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 1, "op": "act", "id": "Diver", "action": "move", "delta": [0, 0, 0.2], "ticks": 4 },
+        { "at": 8, "op": "block", "pos": [0, 1, 3], "type": "minecraft:stone_slab", "properties": { "type": "top" }, "as": "shield" }
+      ],
+      "frames": [7, 15, 16],
+      "expect": [
+        { "path": "result.shield.type", "eq": "minecraft:stone_slab" },
+        { "path": "frames.7.client.guides.0.blocked", "eq": false },
+        { "path": "frames.16.client.guides.0.blocked", "eq": false },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "hit" } },
+        { "event": "damage", "actor": "Diver", "count": 1 },
+        { "path": "final.Diver.hp", "eq": 12 }
+      ]
+    },
+    {
+      "id": "CRAB-24",
+      "title": "掩体 · 玻璃挡住射线",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 19,
+      "camera": {
+        "pos": [-7.6, 2.8, 5.8],
+        "look": [0, 1.4, 2.3],
+        "fov": 44,
+        "rays": true
+      },
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 1, "op": "act", "id": "Diver", "action": "move", "delta": [0, 0, 0.2], "ticks": 4 },
+        {
+          "at": 8,
+          "op": "block",
+          "pos": [0, 1, 3],
+          "type": "minecraft:glass",
+          "properties": {},
+          "as": "shield"
+        }
+      ],
+      "frames": [7, 15, 16],
+      "expect": [
+        { "path": "result.shield.type", "eq": "minecraft:glass" },
+        { "path": "frames.7.client.guides.0.blocked", "eq": false },
+        { "path": "frames.16.client.guides.0.blocked", "eq": true },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "cover" } },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "path": "final.Diver.hp", "eq": 20 }
+      ]
+    },
+    {
+      "id": "CRAB-25",
+      "title": "掩体 · 树叶挡住射线",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 19,
+      "camera": {
+        "pos": [-7.6, 2.8, 5.8],
+        "look": [0, 1.4, 2.3],
+        "fov": 44,
+        "rays": true
+      },
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 1, "op": "act", "id": "Diver", "action": "move", "delta": [0, 0, 0.2], "ticks": 4 },
+        { "at": 8, "op": "block", "pos": [0, 1, 3], "type": "minecraft:oak_leaves", "properties": { "persistent": true }, "as": "shield" }
+      ],
+      "frames": [7, 15, 16],
+      "expect": [
+        { "path": "result.shield.type", "eq": "minecraft:oak_leaves" },
+        { "path": "frames.7.client.guides.0.blocked", "eq": false },
+        { "path": "frames.16.client.guides.0.blocked", "eq": true },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "cover" } },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "path": "final.Diver.hp", "eq": 20 }
+      ]
+    },
+    {
+      "id": "CRAB-26",
+      "title": "掩体 · 楼梯挡住射线",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 19,
+      "camera": {
+        "pos": [-7.6, 2.8, 5.8],
+        "look": [0, 1.4, 2.3],
+        "fov": 44,
+        "rays": true
+      },
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 1, "op": "act", "id": "Diver", "action": "move", "delta": [0, 0, 0.2], "ticks": 4 },
+        { "at": 8, "op": "block", "pos": [0, 1, 3], "type": "minecraft:stone_stairs", "properties": { "half": "top", "facing": "north" }, "as": "shield" }
+      ],
+      "frames": [7, 15, 16],
+      "expect": [
+        { "path": "result.shield.type", "eq": "minecraft:stone_stairs" },
+        { "path": "frames.7.client.guides.0.blocked", "eq": false },
+        { "path": "frames.16.client.guides.0.blocked", "eq": true },
+        { "event": "hit.check", "actor": "crab", "count": 1, "where": { "result": "cover" } },
+        { "event": "damage", "actor": "Diver", "count": 0 },
+        { "path": "final.Diver.hp", "eq": 20 }
+      ]
+    },
+    {
+      "id": "CRAB-27",
+      "title": "祭坛守卫 · 半血转阶段不改变当前预警",
+      "setup": [
+        { "op":"time", "value":12700 },
+        { "op": "paste", "template": "altar.nbt", "markers": "altar.markers.json", "pos": [-3, -1, -3], "as": "stage" },
+        { "op": "player", "id": "Diver", "pos": [0, 0, 3.4], "yaw": 180 },
+        { "op": "modify", "id": "Diver", "equipment": { "mainhand": "$result.stage.markers.offering.data.offer" } },
+        { "op": "step", "ticks": 62 },
+        { "op": "act", "id": "Diver", "action": "interact", "pos": "$result.stage.markers.offering.at" },
+        { "op": "list", "type": "entitystudio:crystal_crab", "as": "spawn" },
+        { "op": "attach", "id": "crab", "uuid": "$result.spawn.entities.0.uuid" },
+        { "op": "modify", "id": "crab", "ai": false },
+        { "op": "step", "ticks": 3 }
+      ],
+      "camera": {
+        "pos": [-9, 5.3, 7.5],
+        "look": [0, 1.85, 1.65],
+        "fov": 39,
+        "frames": 10,
+        "boxes": false,
+        "hud": true
+      },
+      "ticks": 70,
+      "timeline": [
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver" },
+        { "at": 7, "op": "modify", "id": "crab", "hp": 32 },
+        { "at": 40, "op": "plugin", "plugin": "entitystudio", "id": "crab", "action": "cast", "target": "Diver", "force": true }
+      ],
+      "frames": [0, 8, 15, 16, 36, 40, 51, 52, 55, 70],
+      "expect": [
+        { "path": "initial.crab.state.stage", "eq": 1 },
+        { "event": "boss.stage", "actor": "crab", "where": { "stage": 2 }, "at": 8, "count": 1 },
+        { "path": "frames.8.server.crab.state.hit", "eq": 16 },
+        { "path": "frames.8.client.entities.crab.visual.stage", "eq": 2 },
+        { "event": "damage", "actor": "Diver", "at": 16, "count": 1, "where": { "amount": 8 } },
+        { "path": "frames.51.server.Diver.hp", "eq": 12 },
+        { "event": "damage", "actor": "Diver", "at": 52, "count": 1, "where": { "amount": 10 } },
+        { "path": "frames.52.client.entities.crab.visual.radius", "near": [2.2, 0.001] },
+        { "path": "frames.52.client.entities.crab.visual.pose", "eq": 16, "note": "二阶段 12 刻仍对齐原动画第 16 刻落钳姿势" },
+        { "path": "final.crab.state.cooldown", "eq": 28 },
+        { "path": "final.crab.state.stage", "eq": 2 },
+        { "path": "final.Diver.hp", "eq": 2 },
+        { "sync": "crab", "ticks": [0, 8, 15, 16, 40, 51, 52, 55] }
+      ]
+    }
+  ]
+}

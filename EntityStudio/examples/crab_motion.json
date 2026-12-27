@@ -1,0 +1,22 @@
+{
+  "initial":"rest",
+  "states":{
+    "rest":[{"clip":"idle","clock":"global"},{"mask":["mask"],"look":[0.4,0.45]}],
+    "moving":[{"clip":"walk","clock":"global"},{"clip":"idle","mask":["mask"],"subtree":true,"clock":"global"}],
+    "strike":[{"clip":"walk","clock":"global"},{"clip":"tidal_crush","mask":["arm_right","arm_left"],"subtree":true,"mode":"override"},{"mask":["mask"],"look":[0.6,0.6]}],
+    "flinch":[{"clip":"idle","weight":0.45},{"mask":["shell"],"offset":[0,-2,-1,-13,0,8]}],
+    "rage":[{"clip":"idle"},{"mask":["spire_0","spire_1","spire_2","spire_3","spire_4"],"scale":[1.25,1.65,1.25]},{"mask":["mask"],"look":[0.7,0.4]}]
+  },
+  "transitions":[
+    {"from":"rest","on":"move","to":"moving","fade":6},
+    {"from":"moving","on":"stop","to":"rest","fade":6},
+    {"from":"*","on":"attack","to":"strike","fade":4},
+    {"from":"*","on":"hurt","to":"flinch","fade":2},
+    {"from":"*","on":"recover","to":"rest","fade":6},
+    {"from":"*","on":"phase","to":"rage","fade":8}
+  ],
+  "preview":{"length":112,"yaw":24,"pitch":-8,"events":[
+    {"tick":10,"trigger":"move"},{"tick":22,"trigger":"attack"},{"tick":35,"trigger":"hurt"},
+    {"tick":42,"trigger":"recover"},{"tick":46,"trigger":"phase"},{"tick":65,"trigger":"attack"},{"tick":105,"trigger":"recover"}
+  ]}
+}

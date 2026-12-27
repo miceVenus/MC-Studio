@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorldStudio · 建筑选址</title>
+<link rel="stylesheet" href="../studio_common/base.css">
+<link rel="stylesheet" href="plan.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M2 11 15 4 28 11 15 18Z" fill="currentColor" fill-opacity=".23"/><path d="m2 16 13 7 13-7M2 21l13 7 13-7M9 11l6-3 6 3-6 3Z"/></svg><span>World<b>Studio</b></span></div>
+  <span class="optional">建筑选址</span>
+  <select class="project" id="case" aria-label="交接样本"></select>
+  <span id="source" class="tag optional"></span>
+  <span class="spacer"></span>
+  <div class="tools">
+    <button id="undo" class="icon ghost" data-icon="undo" title="撤销"></button>
+    <button id="redo" class="icon ghost" data-icon="redo" title="重做"></button>
+    <span class="sep optional"></span>
+    <button id="load" class="ghost" data-icon="folder" title="导入选址工程或同维度网格"><span class="wide">导入</span></button>
+    <input id="in" type="file" multiple accept=".json" hidden>
+    <button id="save" class="primary" data-icon="download" title="导出" data-open="#export"><span class="wide">导出</span></button>
+  </div>
+</header>
+<main>
+  <section id="space" class="viewport">
+    <canvas id="map" aria-label="建筑与选址冲突 · 俯视图"></canvas>
+    <canvas id="effect" aria-label="环境路径 · 三维流光" hidden></canvas>
+    <div class="overlay top-left" id="modes">
+      <button data-mode="world">全域</button>
+      <button data-mode="site">局部</button>
+      <button data-mode="flow" data-icon="fx">路径流光</button>
+    </div>
+    <div class="overlay top-right">
+      <button id="home" data-icon="center" class="icon ghost" title="复位视图"></button>
+      <button id="shot" data-icon="camera" class="icon ghost" title="保存标注画面"></button>
+      <button id="expand" data-icon="expand" class="icon ghost" title="全屏"></button>
+    </div>
+    <div id="zooms" class="overlay">
+      <button id="plus" data-icon="plus" class="icon" title="放大"></button>
+      <button id="minus" data-icon="minus" class="icon" title="缩小"></button>
+    </div>
+    <div id="flowBar" class="overlay" hidden>
+      <button id="run" data-icon="pause" class="icon" title="播放或暂停"></button>
+      <input type="range" id="time" min="0" max="200" step=".1" aria-label="时间">
+      <span class="mono" id="flowTick"></span>
+    </div>
+    <div id="failure" role="alert" hidden></div>
+  </section>
+  <aside>
+    <div class="section stack" id="summary"></div>
+    <nav class="tabs">
+      <button data-tab="checks" aria-pressed="true">选址检查</button>
+      <button data-tab="instances">实例与标记</button>
+      <button data-tab="layers">图层</button>
+    </nav>
+    <section id="panel" class="scroll"></section>
+  </aside>
+</main>
+<footer>
+  <span id="identity"></span><span id="inspect" class="mono"></span><span id="revision" class="mono optional"></span>
+</footer>
+<dialog id="export">
+  <div class="row spread"><h1>导出当前选址</h1><button class="icon ghost" data-icon="cross" data-close title="关闭"></button></div>
+  <p>可编辑工程与逐格报告使用当前原点。正式放置记录由命令行重新生成，校验结构、地形和回执的全部依赖。</p>
+  <div class="stack">
+    <button id="project" data-icon="download" class="primary">选址工程 · world-site/1</button>
+    <button id="report" data-icon="download">坐标与问题报告</button>
+    <button id="placement" data-icon="download">原始放置记录 · web-placement/1</button>
+    <button id="style" data-icon="fx">环境路径与流光参数</button>
+    <p id="dependencyNote" class="hint"></p>
+  </div>
+</dialog>
+<div id="fatal" role="alert"></div><div id="toast" hidden role="status"></div>
+<script src="../studio_common/core.js"></script>
+<script src="../studio_common/ui.js"></script>
+<script src="../studio_common/view.js"></script>
+<script src="../studio_common/geometry.js"></script>
+<script src="density.js"></script>
+<script src="engine.js"></script>
+<script src="site.js"></script>
+<script src="../VFXStudio/flow.js"></script>
+<script src="site-fixture.js"></script>
+<script src="atlas.js"></script>
+<script src="plan.js"></script>
+</body>
+</html>

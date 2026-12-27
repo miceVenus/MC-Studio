@@ -1,0 +1,60 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+group = 'dev.vfxstudio'
+version = '1.1.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+repositories { mavenCentral() }
+
+def entity = file(providers.gradleProperty('entityJar').getOrElse('libs/entitystudio.jar'))
+tasks.named('compileJava') {
+    doFirst {
+        if (!entity.isFile()) throw new GradleException('Provide -PentityJar=<absolute path to the EntityStudio runtime JAR>')
+    }
+}
+def input = file(providers.gradleProperty('reefPack').getOrElse('../../work/kit'))
+def photonDir = file(providers.gradleProperty('photonDir').getOrElse('libs'))
+dependencies {
+    compileOnly files(entity)
+    compileOnly fileTree(photonDir) { include 'photon-neoforge-*.jar', 'ldlib2-neoforge-*.jar', 'kilagraph-neoforge-*.jar' }
+}
+
+// Opt-in lab instrumentation, never on the runtime classpath of the shipped mod.
+sourceSets {
+    bench { compileClasspath += main.compileClasspath + main.output }
+}
+tasks.register('benchJar', Jar) {
+    archiveBaseName = 'vfxbench'
+    archiveVersion = '1.0.0'
+    from sourceSets.bench.output
+}
+
+neoForge {
+    version = '21.1.268'
+    mods { vfxstudio { sourceSet sourceSets.main } }
+}
+
+tasks.named('compileJava') { source file('../embed/VfxClip.java') }
+tasks.named('processResources') {
+    def photonAssets = file(providers.gradleProperty('photonAssets')
+        .getOrElse('../../work/reef/assets'))
+    doFirst {
+        if (!new File(input, 'runtime.json').isFile()) throw new GradleException('Missing VFXStudio pack in '+input)
+        ['gather','charge','warn','impact','debris','clear'].each { cue ->
+            if (!new File(photonAssets,"web/fx/reef/${cue}.fx").isFile())
+                throw new GradleException("Missing Photon resource ${cue}.fx (see ../README.md)")
+        }
+    }
+    from(photonAssets) { include '**/fx/**/*.fx'; into 'assets' }
+    from(input) {
+        include 'runtime.json', 'clips/*.vfxclip'
+        into 'assets/vfxstudio/reef'
+    }
+}
+tasks.withType(Jar).configureEach {
+    from('../../LICENSE') { into 'META-INF' }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

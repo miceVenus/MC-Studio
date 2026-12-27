@@ -1,0 +1,78 @@
+header{height:54px;padding:0 23px}
+main{grid-template-columns:minmax(0,1fr) 326px}
+h1{font-size:24px;letter-spacing:.05em}
+#latin{color:var(--accent);font-size:11px;letter-spacing:1.7px}
+.stat{margin-top:11px}.stat strong{font-size:20px}
+#select,#socket,#zone{margin-top:9px;padding:5px 8px;width:100%;font:13px/1.6 Consolas,monospace}
+#socket,#zone{margin-top:5px}
+#coords,#point,#picked{overflow-wrap:anywhere;font-size:12px;margin-top:5px}
+#picked{color:var(--accent)}
+#phase{top:19px;right:20px;font-size:13px;border-radius:5px;padding:3px 11px;background:#14232bc4}
+#phase:empty{display:none}
+#events{margin:9px 0;display:grid;gap:4px;min-height:56px}
+#events button{display:flex;align-items:center;gap:9px;border:0;padding:4px 9px;font-size:13px;text-align:left;overflow-wrap:anywhere;min-width:0}
+#events button span:first-child{min-width:34px;font:13px Consolas;color:var(--tone)}
+#events button small{margin-left:auto;color:var(--tone);overflow-wrap:anywhere;flex-shrink:0;max-width:55%}
+#events button:hover,#events .now{background:#203845;color:white}
+#jump,#stage,#speed,#exportPlan{font-size:12px;padding:5px 8px}
+#skill{font-size:12px;color:var(--dim);gap:5px;flex-wrap:wrap}
+.settings{gap:8px;margin:12px 0 7px;display:grid;grid-template-columns:1fr 1fr;font-size:13px}
+.settings input{margin-left:0}
+.legend{font-size:12px;padding:4px 0;margin:3px 0}
+.legend span{margin-right:12px}
+.legend span:nth-child(1){color:#ff9569}.legend span:nth-child(2){color:#61c3ff}
+.legend span:nth-child(3){color:#ff89cc}.legend span:nth-child(4){color:#a8ef76}
+.legend span:nth-child(5){color:#e6c179}
+.transport{padding:12px 22px 15px}.controls{margin:9px 0}
+.buttons{gap:6px}.buttons button,.controls button{padding:5px 11px;font-size:13px}
+.buttons button{overflow-wrap:anywhere}
+#clips{max-height:84px;overflow:auto}
+#speed,#stage{max-width:88px}
+#lanes{display:grid;gap:3px;padding-right:18px;font-size:12px;user-select:none}
+.lane{display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px}
+.lane>span{line-height:23px;color:var(--tone);letter-spacing:2px}
+.track{position:relative;cursor:crosshair;background:repeating-linear-gradient(90deg,#253944 0 1px,transparent 1px 10%),#172a34;border-radius:3px;min-height:23px}
+.track:after{pointer-events:none;content:"";position:absolute;background:#efffff;box-shadow:0 0 4px #b8fff9a6;top:-2px;bottom:-2px;width:1px;left:var(--cursor);z-index:3}
+.track button,.track .time{position:absolute;transform:translateX(-50%);top:50%;margin-top:-10px;height:20px;white-space:nowrap;border:none;border-radius:4px;padding:1px 5px;background:#1f3541;color:var(--tone);font-size:11px}
+.track button{max-width:var(--room,120px);text-overflow:ellipsis;overflow:hidden}
+.track button::before{content:"◆";font-size:9px;margin-right:3px}
+.track button.edge-left{transform:none}.track button.edge-right{transform:translateX(-100%)}
+.track button.tick{padding:1px 2px;background:transparent;min-width:9px}.track button.tick::before{margin:0}
+.track button:hover,.track button.now{color:#071921;background:var(--tone);z-index:2}
+.track .time{background:none;font-family:Consolas,monospace}
+.ruler .track{min-height:14px;background:transparent}
+.ruler>span{line-height:14px}.ruler .track:after{top:12px}
+#screen{min-width:78px}
+@media(min-width:881px){
+ main{height:max(652px,calc(100dvh - 54px))}
+ section{padding:13px 20px}
+ #view{top:16px;left:19px}
+}
+@media(max-width:1100px){
+ #frameInfo{display:none}
+ #view{gap:4px}
+ #view button{padding:4px 8px}
+}
+@media(max-width:880px){
+ main{grid-template-columns:1fr}
+ #phase{top:53px;right:12px}
+ .stage{height:52dvh;min-height:340px}
+ .transport{padding:12px}
+ header{padding:0 12px}
+ #view{top:13px;left:12px}
+ .hint{font-size:11px}
+}
+@media(max-width:600px){
+ #revision{display:none}
+ #lanes{padding-right:9px}.lane{grid-template-columns:42px minmax(0,1fr)}
+ .buttons button{padding:6px 9px}
+ .track button{background:transparent;padding:0 3px}
+ .track button::before{margin:0}
+ .track button span{display:none}
+ .controls{gap:5px}
+ .transport>.line{align-items:flex-start;gap:5px}
+ .transport>.line>.row{flex-direction:column;gap:4px}
+ #screen{width:73px;min-width:68px;font-size:12px}
+ #toggle{min-width:52px}
+ #stage,#speed{min-width:70px}
+}

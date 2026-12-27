@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EntityStudio · 第一人称战斗视角</title>
+<style>
+html{color-scheme:dark;background:#0a161f;color:#edf4f6;font:15px/1.6 system-ui}body{margin:5vh auto;padding:0 22px;max-width:1100px}header,a{color:#7ce5ce}a{text-underline-offset:4px}header{letter-spacing:.15em;font:13px monospace}p,th,small{color:#aec4cf}h1{margin:12px 0 6px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;white-space:nowrap;border-bottom:1px solid #233947;padding:10px}tr:hover{background:#122b37}td a{display:block}main{overflow:auto}nav{display:flex;gap:15px;flex-wrap:wrap;align-items:center;margin:20px 0}select{background:#132935;border:1px solid #395764;border-radius:5px;padding:6px 14px;font:inherit}#shots{display:flex;gap:14px;overflow-x:auto}img{width:320px;max-width:68vw;display:block;border-radius:6px}.warn{color:#ffb67c}strong{color:#8bedd7}</style>
+<header>ENTITYSTUDIO / COMBAT VIEW</header><h1>第一人称战斗视角</h1><div id="title"></div>
+<p id="hint"></p><div id="shots"></div>
+<nav><select id="side" aria-label="方位"><option value="">所有方位</option></select><select id="kind" aria-label="问题类型"><option value="">所有机位</option></select><b id="total"></b><a href="frames.csv">逐帧数据</a><a href="results.json">完整报告</a></nav>
+<main><table><thead><tr><th>机位 / 格</th><th>视场角</th><th>近处遮挡峰值</th><th>前摇可见采样</th><th>最长近战窗口</th><th>检查结果 / 定位到刻</th></tr></thead><tbody></tbody></table></main>
+<p>遮挡比例来自屏幕中心的 25 条射线。弱点和前摇按指定挂点或骨骼上的采样点检查。近战窗口按视线与实体碰撞箱、局部方盒或球形受击区估算。透明纹理、场景方块、客户端特效与服务端实际命中需要进游戏复核。</p>
+<script>
+const r=/*RESULT*/null,c=r.config,$=s=>document.querySelector(s);
+const side={front:'正面',left:'左侧',right:'右侧',back:'背面',below:'下方'};
+const kinds={eye_inside:'眼位进入模型',center_blocked:'中央持续遮挡',windup_hidden:'前摇不可见',weak_hidden:'弱点被遮挡',weak_outside:'弱点在视野外',short_melee:'近战窗口过短'};
+function add(p,tag,s=''){const e=document.createElement(tag);e.textContent=s;p.append(e);return e}
+$('#title').textContent=[r.entity,r.clip,'第 '+c.stage+' 阶段',r.views.length+' 个机位',r.samples+' 次采样'].join('　·　');
+$('#hint').textContent='距离从'+(c.edge?'碰撞箱边缘':'实体中心')+'计算，视线锁定 '+c.aim.join(', ')+'。前摇检查 '+(c.cue.join('、')||'未配置')+'，弱点检查 '+(c.weak.join('、')||'未配置')+'。点击机位或问题可以逐帧预览并导出 PNG。';
+for(const [path,file] of Object.entries(r.images||{})){const a=add($('#shots'),'a');a.href=path;const im=add(a,'img');im.src=file;im.alt=file}
+for(const [k,v] of Object.entries(side))add($('#side'),'option',v).value=k;
+for(const [k,v] of Object.entries(kinds))add($('#kind'),'option',v).value=k;
+function draw(){
+const body=$('tbody');body.replaceChildren();
+for(const v of r.views){
+ const dir=$('#side').value,k=$('#kind').value;
+ if((dir&&dir!==v.direction)||(k&&!v.issues.some(i=>i.kind===k)))continue;
+ const tr=add(body,'tr'),td=x=>add(tr,'td',x);
+ add(td(),'a',side[v.direction]+' · '+v.distance).href=v.preview;
+ td(v.fov+'°');const meter=td(Math.round(v.peakCover*100)+'%');meter.style.background='rgba(253,144,78,'+(v.peakCover*.28)+')';
+ const w=v.windupSamples;
+ td(w&&!w.unknown?(w.visible||0)+' / '+Object.values(w).reduce((a,b)=>a+b,0):'未知');
+ td(v.longestMelee.toFixed(2)+' 刻');const result=td();
+ if(!v.issues.length)add(result,'small','未发现问题');
+ for(const e of v.issues){const a=add(result,'a',kinds[e.kind]+'　'+e.tick+' – '+e.end);a.className='warn';a.href=e.preview}
+}
+$('#total').textContent=body.children.length+' 个机位'
+}
+$('#kind').onchange=$('#side').onchange=draw;draw()
+</script></html>

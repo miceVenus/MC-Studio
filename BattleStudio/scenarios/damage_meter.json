@@ -1,0 +1,97 @@
+{
+  "format": "battlestudio/1",
+  "id": "crab_meter",
+  "title": "水晶螃蟹 · 同一角色承伤对照",
+  "camera": {
+    "pos": [-9, 5.3, 7.5],
+    "look": [0, 1.58, 1.8],
+    "fov": 36,
+    "frames": 10,
+    "boxes": false
+  },
+  "fixtures": {
+    "duel": [
+      { "op": "player", "id": "Diver", "pos": [0, 0, 3.65], "yaw": 180 },
+      { "op": "step", "ticks": 62 },
+      { "op": "spawn", "id": "crab", "type": "entitystudio:crystal_crab", "pos": [0, 0, 0], "ai": false, "yaw": 0 },
+      { "op": "step", "ticks": 2 }
+    ]
+  },
+  "cases": [
+    {
+      "id": "METER-01",
+      "title": "原始伤害 8 · 圈心和边界 · 裸装和铁胸甲",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 504,
+      "timeline": [
+        { "at": 0, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 0, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 0, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 6, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 42, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 42, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 42, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 48, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] },
+        { "at": 84, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 84, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:iron_chestplate" } },
+        { "at": 84, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 90, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 126, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 126, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:iron_chestplate" } },
+        { "at": 126, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 132, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] },
+        { "at": 168, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 168, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 168, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 174, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] },
+        { "at": 210, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 210, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 210, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 216, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 252, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 252, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 252, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 258, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 294, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 294, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 294, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 300, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] },
+        { "at": 336, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 336, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:iron_chestplate" } },
+        { "at": 336, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 342, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 378, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 378, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:iron_chestplate" } },
+        { "at": 378, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 384, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] },
+        { "at": 420, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 420, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 420, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 426, "op": "move", "id": "Diver", "pos": [1.85, 0, 3.65] },
+        { "at": 462, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] },
+        { "at": 462, "op": "modify", "id": "Diver", "hp": 20, "equipment": { "chest": "minecraft:air" } },
+        { "at": 462, "op": "plugin", "plugin": "entitystudio", "action": "cast", "id": "crab", "target": "Diver", "force": true },
+        { "at": 468, "op": "move", "id": "Diver", "pos": [0, 0, 3.65] }
+      ],
+      "frames": [16, 58, 100, 142, 226, 478],
+      "expect": [
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 16, "where": { "original": 8, "source": "crab" }, "note": "第 1 次 · 无甲 · 偏移 0 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 58, "where": { "original": 8, "source": "crab" }, "note": "第 2 次 · 无甲 · 偏移 1.85 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 100, "where": { "original": 8, "source": "crab" }, "note": "第 3 次 · 铁胸甲 · 偏移 0 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 142, "where": { "original": 8, "source": "crab" }, "note": "第 4 次 · 铁胸甲 · 偏移 1.85 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 184, "where": { "original": 8, "source": "crab" }, "note": "第 5 次 · 无甲 · 偏移 1.85 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 226, "where": { "original": 8, "source": "crab" }, "note": "第 6 次 · 无甲 · 偏移 0 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 268, "where": { "original": 8, "source": "crab" }, "note": "第 7 次 · 无甲 · 偏移 0 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 310, "where": { "original": 8, "source": "crab" }, "note": "第 8 次 · 无甲 · 偏移 1.85 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 352, "where": { "original": 8, "source": "crab" }, "note": "第 9 次 · 铁胸甲 · 偏移 0 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 394, "where": { "original": 8, "source": "crab" }, "note": "第 10 次 · 铁胸甲 · 偏移 1.85 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 436, "where": { "original": 8, "source": "crab" }, "note": "第 11 次 · 无甲 · 偏移 1.85 格" },
+        { "event": "damage", "actor": "Diver", "count": 1, "at": 478, "where": { "original": 8, "source": "crab" }, "note": "第 12 次 · 无甲 · 偏移 0 格" },
+        { "event": "damage", "actor": "Diver", "count": 12 },
+        { "event": "death", "count": 0 }
+      ]
+    }
+  ]
+}

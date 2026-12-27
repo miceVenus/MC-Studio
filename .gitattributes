@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.zip binary
+*.jar binary
+*.fx binary
+*.fxproj binary
+*.nbt binary
+*.vfxclip binary

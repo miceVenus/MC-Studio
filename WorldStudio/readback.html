@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实机世界对照 · WorldStudio</title>
+<style>
+:root{color-scheme:dark;--bg:#0d141c;--pane:#17212d;--edge:#2c3948;--muted:#a1b3c5;--mint:#7de5ca;--amber:#ffc16c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;color:#ecf3fa}main{width:min(95%,1460px);margin:auto;padding:18px 0 36px}
+a{color:var(--mint);text-decoration:none}header,nav,.row,.split{display:flex;flex-wrap:wrap;align-items:center;gap:9px}header,.split{justify-content:space-between}header{border-bottom:1px solid var(--edge);padding-bottom:15px}header b{font-size:19px}h1{font-size:26px;line-height:1.3;margin:21px 0 8px}h2{font-size:17px;margin:0 0 10px}b.good,.good{color:var(--mint)}small,p,.dim{color:var(--muted)}p{margin:7px 0}small{font-size:12px}nav{margin:18px 0}
+button,select,.link{padding:7px 12px;background:#202d3b;color:#eef6ff;border:1px solid var(--edge);border-radius:7px;font:inherit;cursor:pointer}button:hover,select:hover,.link:hover{border-color:var(--mint)}.active{background:var(--mint);color:#102a2c;border-color:var(--mint);font-weight:600}
+.panel{border:1px solid var(--edge);background:var(--pane);border-radius:12px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:208px minmax(300px,1fr) minmax(275px,340px);align-items:start;gap:13px}
+#list{display:grid;gap:6px;max-height:694px;overflow:auto;scrollbar-width:thin}
+#list button{text-align:left;overflow-wrap:anywhere;line-height:1.35;font-size:14px}#list button span{display:block;font-size:12px;opacity:.76;margin-top:5px}
+#map{display:block;margin:10px auto;max-width:100%;max-height:51vh;image-rendering:pixelated;cursor:crosshair;background:#101821}
+.stage{background:radial-gradient(#26384a,#101822);margin:14px 0;padding:9px;border-radius:8px}
+.label{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--edge);padding:6px 0}.label b{text-align:right;font:14px Consolas,monospace}.label:last-of-type{border:0}#inspect{padding:11px;background:#101924;border-radius:6px;white-space:pre-line}
+#examples{display:grid;gap:5px}#examples button{text-align:left;word-break:break-all;font-size:12px}
+.mono,#inspect,code{font:13px/1.65 Consolas,"Microsoft YaHei",monospace}.warn{color:var(--amber)}.legend{display:inline-block;width:72px;height:9px;background:linear-gradient(90deg,#173448,#34b8bf,#ffb65a,#ff676e);border-radius:5px;margin:0 7px}
+footer{margin-top:18px;border-top:1px solid var(--edge);padding-top:12px;color:var(--muted)}
+@media(max-width:1000px){.grid{grid-template-columns:1fr 295px}#list{grid-column:1/-1;display:flex;flex-wrap:wrap;max-height:190px}#list button{flex:1 1 120px}}
+@media(max-width:730px){.grid{grid-template-columns:1fr}.panel{padding:13px}h1{font-size:22px}#list{max-height:145px}button,select{font-size:13px;padding:6px 9px}main{width:93%}}
+</style></head><body><main>
+<header><div><b class="good">◈</b>　<b>WorldStudio</b>　<span class="dim">生成结果回读</span></div><div class="row"><span id="seed" class="mono good"></span><a class="link" href="report.json">检查报告 ↗</a></div></header>
+<h1>设计与实机对照</h1><p id="summary"></p>
+<nav><button id="sites">设计样区</button><button id="structures">原生结构</button><select id="dim" aria-label="选择维度"><option value="">全部维度</option></select></nav>
+<div class="grid"><aside id="list"></aside>
+<section class="panel"><div class="split"><h2 id="title"></h2><select id="layer" aria-label="地图图层"><option value="1">设计 → 实机</option><option value="2">基础列 → 实机</option><option value="3">空气 → 液体</option><option value="0">地表高度</option></select></div>
+<div id="where" class="mono dim"></div><div class="stage"><canvas id="map"></canvas></div><small id="legend"></small><p id="inspect">点击地图查看世界坐标。</p></section>
+<aside class="panel"><h2 id="heading">样区复核</h2><div id="facts"></div><div id="examples"></div><div id="extra"></div></aside></div>
+<footer>地图面向北方，X 向右、Z 向下。只对已回读范围下结论。基础列由当前生成器重新计算，无法追溯每次覆盖。方块差异包含设计允许的装饰变化。结构包围盒内也可能有地形、植被和相邻结构。</footer>
+</main>
+<script>
+const data=/*REPORT*/{}, $=id=>document.getElementById(id);
+if(data.policy==='synthetic'){
+ document.title='合成回读示例 · WorldStudio';
+ document.querySelector('h1').textContent='设计与合成回读对照';
+ for(const opt of $('layer').options)opt.textContent=opt.textContent.replace('实机','合成回读');
+}
+const results={ok:'空间检查通过',check:'需要复核',unknown:'证据不全',found:'有生成记录',missing:'未找到起点',connected:'连通',disconnected:'范围内不通'};
+const labels={occupied:'净空占用',unsupported:'落脚异常',buried:'建筑埋入',floating:'缺少支撑',leak:'液体入侵',overwritten:'建筑覆盖',unknown:'缺少数据'};
+const fmt=n=>typeof n==='number'?n.toLocaleString():n??'—',canvas=$('map'),ctx=canvas.getContext('2d');
+function node(el,tag,txt,cls=''){const e=document.createElement(tag);e.textContent=txt;e.className=cls;el.append(e);return e}
+function fact(k,v,cls=''){const e=node($('facts'),'div','','label');node(e,'span',k);node(e,'b',fmt(v),cls)}
+let tab=data.sites.length?'sites':'structures', current, pick=-1, width=0,height=0,scale=20;
+$('seed').textContent='SEED  '+data.seed;
+$('summary').textContent=fmt(data.summary.chunks)+' 个区块　·　'+data.sites.length+' 个样区　·　'+fmt(data.summary.compared)+' 个设计体素　·　'+data.structures.length+' 个结构目标　·　'+data.conflicts.length+' 对包围盒重叠';
+for(const d in data.dimensions)node($('dim'),'option',d).value=d;
+function list(){
+ $('list').replaceChildren();$('inspect').textContent='';
+ for(const key of ['sites','structures']){$(key).className=key===tab?'active':'';$(key).disabled=!data[key].length}
+ for(const r of data[tab]){
+  if($('dim').value&&r.dimension!==$('dim').value)continue;
+  const b=node($('list'),'button',r.name?(r.label||r.name):r.id.split('/').pop());
+  node(b,'span',r.dimension.split(':').pop()+' · '+results[r.status]);
+  b.onclick=()=>{for(const x of $('list').children)x.className='';b.className='active';current=r;pick=-1;render()}
+ }
+ if($('list').firstChild)$('list').firstChild.click()
+}
+function square(x,z,color,edge=0){ctx.fillStyle=color;ctx.fillRect(x*scale+edge,z*scale+edge,scale-2*edge,scale-2*edge)}
+function heat(q){const palette=[[23,52,72],[52,184,191],[255,182,90],[255,103,110]];let k=Math.min(2,Math.floor(q*3));return 'rgb('+palette[k].map((c,i)=>Math.round(c+(palette[k+1][i]-c)*(q*3-k))).join(',')+')'}
+function size(w,h,cap){width=w;height=h;scale=Math.min(cap,Math.max(1,Math.floor(970/Math.max(w,h))));canvas.width=w*scale;canvas.height=h*scale}
+function draw(){
+ const r=current;
+ if(tab==='structures'){
+  let [x,y,z,u,v,w]=r.box||[16*r.chunk[0],0,16*r.chunk[1],16*r.chunk[0]+15,0,16*r.chunk[1]+15];
+  const sx=Math.floor(x/16),sz=Math.floor(z/16);
+  size(Math.floor(u/16)-sx+1,Math.floor(w/16)-sz+1,125);
+  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+   const a=i+sx,b=j+sz,k=(list)=>(list||[]).some(p=>p[0]===a&&p[1]===b);
+   square(i,j,!r.box||k(r.missingChunks)?'#4d5a6a':k(r.missingLinks)?'#f08265':k([r.chunk])?'#88f0cc':'#317e87',2)
+  }
+  if(r.box){ctx.strokeStyle='#ffbd61';ctx.lineWidth=3;ctx.strokeRect((x/16-sx)*scale,(z/16-sz)*scale,(u-x+1)/16*scale,(w-z+1)/16*scale)}
+  $('legend').textContent='薄荷绿为起始区块，青色为有结构引用的区块，红色为缺少引用，灰色为未知。金线为包围盒。';
+  $('inspect').textContent='起始区块  '+r.chunk.join(' / ')+'\n'+(r.box?'包围盒  '+r.box.slice(0,3).join(', ')+' → '+r.box.slice(3).join(', '):'没有覆盖记录');return
+ }
+ let [x,z,u,v]=r.area, k=+$('layer').value;
+ size(u-x+1,v-z+1,39);
+ const vals=r.cells.filter(c=>c&&c[k]!=null).map(c=>c[k]);let lo=k===0?Infinity:0,hi=-Infinity;for(let val of vals){lo=Math.min(lo,val);hi=Math.max(hi,val)}if(!vals.length)lo=hi=0;
+ r.cells.forEach((c,i)=>{let a=i%width,b=Math.floor(i/width),q=c?.[k];square(a,b,q==null?'#625f77':heat(Math.sqrt((q-lo)/(hi-lo||1))),scale>8?1:0)});
+ for(const route of r.routes)for(const [a,_,b] of route.path||[])square(a-x,b-z,'#8efdd0',scale*.3);
+ for(const [name,[a,_,b]] of Object.entries(r.marks))square(a-x,b-z,name==='spawn'?'#fff':'#ffc16c',scale*.14)
+ if(pick<0||pick>=r.cells.length)pick=r.cells.reduce((b,c,i)=>(c?.[k]??-Infinity)>(r.cells[b]?.[k]??-Infinity)?i:b,0);
+ ctx.lineWidth=2;ctx.strokeStyle='#ff80c7';ctx.strokeRect(pick%width*scale+1,Math.floor(pick/width)*scale+1,scale-2,scale-2);
+ $('legend').replaceChildren();node($('legend'),'span',lo+'');node($('legend'),'span','','legend');node($('legend'),'span',hi+' 格　·　白色出生点，金色传送门，薄荷绿为可行路线');
+ const c=r.cells[pick],f=c?.[4];
+ $('inspect').textContent='X '+(x+pick%width)+'   Z '+(z+Math.floor(pick/width))+(c?('   地表 Y '+c[0]+'   差异 '+c[1]+' 格   基础列差异 '+(c[2]??'未知')):'   未采样')+(f?'\n最高差异 Y '+f[0]+'　'+f[1]+'\n基础列  '+(f[2]??'未知')+'　→　实机  '+f[3]:'')
+}
+function render(){
+ let r=current,site=tab==='sites';
+ $('layer').hidden=!site;
+ $('title').textContent=site?(r.label||r.name):r.id.split('/').pop();
+ $('where').textContent=r.dimension+'　'+(site?'XZ  '+r.area.slice(0,2).join(', ')+' → '+r.area.slice(2).join(', '):r.id);
+ $('heading').textContent=site?'样区复核':'结构证据';
+ for(const id of ['facts','examples','extra'])$(id).replaceChildren();
+ fact('结果',results[r.status],['ok','found'].includes(r.status)?'good':'warn');
+ if(site){
+  const c=r.counts;fact('比较体素',c.voxels||0);fact('设计差异',c.delta||0);fact('未指定的属性',c.implicitProperties||0);fact('允许替换',c.allowed||0);fact('基础列差异',c.unknownBaseColumns?'部分未知':c.postBase||0);fact('空气变液体',c.wetAir||0);fact('缺列',c.unknownColumns||0);
+  for(const p of r.routes)fact(p.target,results[p.status]+(p.steps==null?'':' · '+p.steps+' 步'));
+  for(const [kind,group] of Object.entries(r.examples)){
+   node($('examples'),'p',(labels[kind]||kind)+' × '+r.problems[kind],'warn');
+   for(const e of group){
+    const b=node($('examples'),'button',e.point.join(' / ')+'　'+e.name);b.onclick=()=>{pick=(e.point[2]-r.area[1])*width+e.point[0]-r.area[0];draw();$('inspect').textContent+='\n'+e.name+'  '+e.point.join(' / ')+'  '+(e.state||'未知')}
+   }
+  }
+  node($('extra'),'p','常见变化 · 前五项');
+  for(const [k,n] of r.topChanges.slice(0,5))node($('extra'),'p',k+' × '+n,'mono');
+ }else if(r.box){
+  fact('结构部件',r.pieces.length);fact('覆盖区块',r.chunkCount);fact('缺失区块',r.missingChunks.length);fact('缺少引用',r.missingLinks.length);fact('共同方块种类',r.common.length);fact('基础列差异',r.changes);fact('刷怪笼',r.observed['minecraft:spawner']||0);
+  if(r.unseenHistorical.length)node($('extra'),'p','旧样本中存在，本次未见　'+r.unseenHistorical.join(' / '),'warn');
+  for(const [k,n] of Object.entries(r.requiredMissing))node($('extra'),'p','关键方块不足　'+k+' × '+n,'warn');
+  node($('extra'),'p','包围盒内重点方块');
+  for(const [k,n] of Object.entries(r.observed).sort((a,b)=>b[1]-a[1]).slice(0,10))node($('extra'),'p',k+' × '+n,'mono')
+ }else node($('extra'),'p',r.reason);
+ draw()
+}
+canvas.onclick=e=>{if(tab!=='sites')return;let a=canvas.getBoundingClientRect();pick=Math.floor((e.offsetX/a.width)*width)+width*Math.floor((e.offsetY/a.height)*height);draw()};
+for(const id of ['sites','structures'])$(id).onclick=()=>{tab=id;list()};
+$('dim').onchange=()=>{if(!data[tab].some(r=>r.dimension===$('dim').value)&&$('dim').value)tab=tab==='sites'?'structures':'sites';list()};
+$('layer').onchange=()=>{pick=-1;draw()};list();
+const target=new URLSearchParams(location.search).get('site');
+if(target&&tab==='sites'){const idx=data.sites.findIndex(s=>s.name===target);if(idx>=0)$('list').children[idx].click()}
+</script></body></html>

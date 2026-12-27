@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WorldStudio · 固定世界</title>
+<style>
+:root{color-scheme:dark;--bg:#0e131b;--panel:#161d27;--muted:#98aac0;--line:#303a49;--mint:#78e5ca;--ink:#edf2f7;--gold:#ffcb79}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(1580px,95%);margin:0 auto 35px}header,.row,.bar,nav,.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.bar{justify-content:space-between}header{padding:18px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:20px;font-weight:700;letter-spacing:-.5px}.brand svg{vertical-align:middle;margin-right:9px}h1{margin:0;font-size:25px}h2{font-size:16px;margin:0 0 13px}p{margin:7px 0}small,.muted,summary{color:var(--muted)}.mono,output,#info,#readout{font-family:Consolas,monospace}#id{color:var(--mint);font-size:14px}.intro{margin:20px 0 16px}
+button,input,select,a{font:inherit;color:inherit;border-radius:6px;background:#202a38;border:1px solid #344355;padding:7px 12px;cursor:pointer;text-decoration:none;min-width:0}
+button:hover,a:hover{border-color:var(--mint)}button.selected,.primary{background:var(--mint);color:#132625;border-color:var(--mint);font-weight:600}input[type=range]{flex:1;accent-color:var(--mint);padding:0;min-width:80px}input[type=color]{padding:2px;width:38px;height:31px;vertical-align:middle}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}.padded{padding:16px}nav{gap:5px}nav button{border-color:transparent;font-size:13px}#screen{position:relative;display:flex;height:clamp(410px,60vh,760px);background:radial-gradient(ellipse at center,#26354a,#101722);overflow:hidden}
+canvas{width:100%;height:100%;image-rendering:pixelated;object-fit:contain;display:block;cursor:crosshair}
+.view{position:relative;flex:1;min-width:0}.view+.view{border-left:1px solid var(--line)}.view span{position:absolute;left:12px;top:12px;background:#0b1422c9;padding:4px 10px;border-radius:5px;font:13px Consolas,monospace;color:white;pointer-events:none}
+#readout{display:block;min-height:35px;padding:9px 16px;background:#111822;font-size:13px;overflow-wrap:anywhere;color:#c3d5e6}
+aside section+section{border-top:1px solid var(--line)}#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 0 11px}#stats button{font-size:12px;padding:7px 2px}#stats b{font:21px Consolas,monospace;display:block}#stats button:not(.selected) b{color:var(--gold)}
+#items{max-height:168px;overflow-y:auto;scrollbar-width:thin}#items button{display:flex;justify-content:space-between;font-size:13px;align-items:center;width:100%;border:0;border-radius:4px;padding:7px;background:transparent;text-align:left}#items button:hover{background:#253547}#items button b{font-weight:500;color:var(--gold)}
+#poses input{width:100%;margin:3px 0 8px;font-family:Consolas,monospace;border-radius:4px;cursor:text;padding:5px 8px}#poses label,.sub{font-size:12px;color:var(--muted)}
+#looks{display:flex;gap:15px;flex-wrap:wrap}.edit{flex:1;min-width:min(330px,100%);border:1px solid var(--line);border-radius:7px;padding:11px}.edit label{font-size:12px;color:#c1d1e1}.edit input{margin-left:2px}.edit .group{justify-content:space-between}
+#message{color:var(--gold)}#point{color:var(--mint)}.hide,[hidden]{display:none!important}.sub{margin-top:10px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}#screen{height:52vh}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}aside section+section{border:0}h1{font-size:20px}}@media(max-width:640px){#screen{height:51vh}.duo{flex-direction:column}header{gap:14px}nav button{padding:6px 8px}button,a{font-size:13px}.padded{padding:12px}}
+</style></head>
+<body><main>
+<header><div class="brand"><svg width="27" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#76e6c9" d="M1 7 14 0 27 7 14 14Z"/><path fill="#4ab59e" d="M1 14 6 11 14 16 22 11 27 14 14 21Z"/><path fill="#3b827d" d="M1 21 6 18 14 23 22 18 27 21 14 28Z"/></svg>WorldStudio　<small>固定世界</small></div>
+<div class="row"><a href="map.nbt" download>原图 NBT ↓</a><a href="audit.json" target="_blank">体素报告</a><button class="primary" id="save">保存参数 ↓</button></div></header>
+<div class="bar intro"><div class="row"><h1>三维地图检查</h1>　<span id="id" class="mono"></span></div><span id="info" class="muted"></span></div>
+<div class="layout">
+<div class="panel">
+<div class="bar padded"><nav id="nav"></nav><div class="row"><button id="rotate">旋转 90°</button><button id="reset">重置视角</button></div></div>
+<div id="screen"><div class="view" id="first"><canvas id="a"></canvas><span id="label">载入中</span></div><div class="view" id="second" hidden><canvas id="b"></canvas><span>环境 B</span></div></div>
+<div id="readout">正在读取所有方块列…</div>
+<div class="padded">
+<div class="row"><strong id="slice">剖切高度</strong><button id="down">−</button><input type="range" id="level" aria-label="剖切位置"><button id="up">+</button><output id="axis"></output></div>
+<div class="bar" style="margin:18px 0 9px"><strong>环境 A / B</strong><span class="muted">同机位 · 近似材质</span></div><div id="looks"></div>
+</div>
+</div>
+<aside class="panel">
+<section class="padded"><h2>空间复核</h2><div id="stats"></div><div id="items"></div><p id="hint" class="sub"></p></section>
+<section class="padded"><h2>出生点与传送门</h2><div id="poses"></div>
+<div class="row"><button id="new">＋ 传送门</button><button id="locate">查看出生点</button></div>
+<p class="sub">脚部坐标使用 X Y Z。边界使用最小 X Z 与最大 X Z，包含端点。空间检查只考虑体素占用。</p><p id="message"></p></section>
+<section class="padded"><h2>选中方块</h2><p class="mono" id="point"></p><p id="state" style="overflow-wrap:anywhere"></p><div class="row"><button id="use">设为出生点</button><button id="section">纵切到此</button></div>
+<p class="sub">点击切片查看真实方块状态。保存的 settings.json 可交给 fixed 命令重新检查和导出。</p>
+</section>
+</aside></div>
+</main>
+<script>
+const payload=/*VOLUME*/{};
+const {map:m,audit:r}=payload,S=m.settings,$=id=>document.getElementById(id),[W,H,D]=m.size,O=S.origin;
+const names=['三维切顶','水平 Y','纵切 X','纵切 Z','环境对比'],axes=[1,1,0,2,1];
+let vox,mode=0,turn=0,selected=S.spawn.slice(),cut=O[1]+H-1,group=0,highlight=false;
+const index=(x,y,z)=>(z*W+x)*H+y;
+function get(p){let [x,y,z]=p.map((a,i)=>a-O[i]);return x>=0&&x<W&&y>=0&&y<H&&z>=0&&z<D?vox[index(x,y,z)]:-1}
+const color=s=>{
+ let name=s.split('[')[0].split(':').pop();
+ const colors=[['air$',0x131d2b],['water',0x1c9fd4],['lava',0xff6a22],['leaf|leaves|moss|grass',0x79b657],['dark_prismarine',0x286568],['oxidized|prismarine|turquoise',0x32a7a0],['flower_core|sea_lantern|lantern|light$',0xffeca0],['light_blue|cyan',0x46d9ee],['blue',0x3961d7],['magenta',0xd44cc3],['pink|cherry',0xff8baf],['rose|red|crimson|wart',0xbe3c4e],['gold|yellow|ochre',0xffbf39],['orange|copper|fire',0xe97c34],['purple|amethyst',0x925ec4],['black',0x31283e],['quartz|calcite|white|bone|sand',0xe6d7b6],['glass|ice',0x9de8ed],['dark_oak|soil|dirt|mud',0x74513e],['wood|oak|log',0xa87f55],['stem|green',0x548442],['deepslate|tuff|basalt',0x48505e],['dimensional_fabric',0x21323f],['stone',0x738483]];
+ return colors.find(([re])=>new RegExp(re).test(name))?.[1]??0x9c93aa
+};
+const colors=m.palette.map(color);
+function rgb(n){return [n>>16,n>>8&255,n&255]}
+const hex=n=>parseInt(n.substring(1),16);
+const pack=(a,b,c)=>0xff000000|(Math.min(255,c)<<16)|(Math.min(255,b)<<8)|Math.min(255,a);
+function three(can,L){
+ const A=turn%2?D:W,B=turn%2?W:D,cap=cut-O[1],width=2*(A+B)+8,height=A+B+2*H+8;
+ const sky=rgb(hex(L.sky)),fog=rgb(hex(L.fog)),light=rgb(hex(L.ambient));
+ let ctx=can.getContext('2d'),img=new ImageData(width,height),pixels=new Uint32Array(img.data.buffer);
+ const bg=can.parentElement;bg.style.background=L.sky;
+ const table=colors.map(n=>rgb(n));
+ const tones=Array.from({length:64},(_,i)=>table.map(([r,g,b])=>{
+   const fade=L.density*i/63;
+   return [1.10,.82,.62].map(s=>{
+     const f=(c,id)=>c*(.38+light[id]/360)*s*(1-fade)+fog[id]*fade;
+     return pack(f(r,0),f(g,1),f(b,2))
+   })
+ }));
+ let lo=width,hi=0,top=height,bottom=0;
+ for(let u=0;u<A;u++)for(let v=0;v<B;v++){
+  let x=turn===0?u:turn===1?v:turn===2?W-1-u:W-1-v,z=turn===0?v:turn===1?D-1-u:turn===2?D-1-v:u;
+  let off=index(x,0,z),px=2*(u-v+B)+2,py=2*H+u+v+1,cl=tones[Math.floor(63*(1-(u+v)/(A+B)))];
+  const border=S.border;if(x+O[0]<border[0]||x+O[0]>border[2]||z+O[2]<border[1]||z+O[2]>border[3])continue;
+  for(let y=0;y<=cap;y++){
+   const id=vox[off+y];if(!id||!m.materials[id])continue;
+   const t=py-y*2,i=t*width+px,c=cl[id];
+   pixels[i+1]=pixels[i+2]=c[0];
+   pixels[i+width]=pixels[i+width+1]=pixels[i+width+2]=pixels[i+width+3]=c[0];
+   pixels[i+width*2]=pixels[i+width*2+1]=pixels[i+width*3+1]=c[1];
+   pixels[i+width*2+2]=pixels[i+width*2+3]=pixels[i+width*3+2]=c[2];
+   lo=Math.min(lo,px);hi=Math.max(hi,px+4);top=Math.min(top,t);bottom=Math.max(bottom,t+4)
+  }
+ }
+ if(hi<=lo){can.width=4;can.height=4;return}
+ can.width=hi-lo+44;can.height=bottom-top+44;ctx.putImageData(img,22-lo,22-top)
+}
+function pointAt(x,y){return mode===1?[x+O[0],cut,y+O[2]]:mode===2?[cut,O[1]+H-1-y,O[2]+x]:[x+O[0],O[1]+H-1-y,cut]}
+function flat(can){
+ can.parentElement.style.background='transparent';
+ const w=mode===2?D:W,h=mode===1?D:H,s=Math.max(1,Math.min(5,Math.floor(1900/Math.max(w,h))));
+ can.width=w*s;can.height=h*s;const ctx=can.getContext('2d'),im=new ImageData(can.width,can.height),p=new Uint32Array(im.data.buffer);
+ const pal=colors.map(col=>pack(...rgb(col)));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const id=get(pointAt(x,y)),c=m.materials[id]===0?((x%16===0||y%16===0)?0xff30261c:0xff211912):pal[id];
+   for(let j=0;j<s;j++)p.fill(c,(y*s+j)*w*s+x*s,(y*s+j)*w*s+(x+1)*s)
+ }
+ ctx.putImageData(im,0,0);
+ if(mode===1){const [x,z,a,b]=S.border;ctx.strokeStyle='#78e5ca90';ctx.lineWidth=2;ctx.strokeRect((x-O[0])*s+1,(z-O[2])*s+1,(a-x+1)*s-2,(b-z+1)*s-2)}
+ const mark=(pt,col)=>{
+   if(pt[axes[mode]]!==cut||get(pt)<0)return;
+   const [x,y,z]=pt.map((a,i)=>a-O[i]),cx=mode===2?z:x,cy=mode===1?z:H-1-y;
+   ctx.beginPath();ctx.arc((cx+.5)*s,(cy+.5)*s,Math.max(4,s*2.5),0,Math.PI*2);ctx.strokeStyle=col;ctx.lineWidth=2.6;ctx.stroke()
+ };
+ mark(S.spawn,'#7fffd1');Object.values(S.portals).forEach(p=>mark(p,'#ffc665'));if(highlight)mark(selected,'#ff5278')
+}
+function draw(){
+ if(!vox)return;
+ const duo=mode===4,iso=duo||mode===0;
+ $('second').hidden=!duo;$('screen').classList.toggle('duo',duo);$('rotate').disabled=!iso;
+ $('label').textContent=duo?'环境 A':names[mode];
+ if(iso){three($('a'),S.looks[0]);if(duo)three($('b'),S.looks[1])}else flat($('a'));
+ $('level').value=cut;$('axis').textContent='XYZ'[axes[mode]]+' = '+cut;
+ $('slice').textContent=iso?'保留至':'切片';
+ $('readout').textContent=iso?'相机 '+(turn*90)+'°　·　显示 Y ≤ '+cut+' 的实际体素　·　颜色由材质名近似': '选择方块查看状态　·　粉色标记为选中点，薄荷绿为出生点，橙色为传送门'
+ $('point').textContent=selected.join(' / ');$('state').textContent=m.palette[get(selected)]||'图外';
+}
+function switchMode(n,target){
+ mode=n;let i=axes[n],el=$('level');el.min=O[i];el.max=O[i]+m.size[i]-1;
+ cut=Math.max(+el.min,Math.min(+el.max,target??(n===0||n===4?+el.max:selected[i])));
+ [...$('nav').children].forEach((b,j)=>b.classList.toggle('selected',j===n));draw()
+}
+function focus(p){selected=p.slice();highlight=true;switchMode(1,p[1])}
+const btn=(s,fn)=>{const b=document.createElement('button');b.textContent=s;b.onclick=fn;return b};
+function findings(n){
+ group=n;$('items').replaceChildren();[...$('stats').children].forEach((b,i)=>b.classList.toggle('selected',n===i));
+ const add=(s,p,v)=>{const b=btn(s,()=>focus(p));const val=document.createElement('b');val.textContent=v;b.append(val);$('items').append(b)};
+ if(n===2){
+   for(const rec of r.collisions){
+     let title=document.createElement('p');title.textContent=rec.name+' · '+rec.overlap+' 相交 / '+rec.outside+' 越界';$('items').append(title);
+     for(const a of rec.examples)add(a.point.join(', '),a.point,a.state?.split(':').pop()||'图外')
+   }
+ }else for(const a of (n===0?r.cavities:r.detached).largest)add(a.point.join('  /  '),a.point,a.volume+' 格');
+ $('hint').textContent=['未连通外部的空气。六面相邻，展示最大的 64 组。点击坐标定位。','与锚点或底面分离的方块组，排除水和熔岩。可包含有意悬空的装饰。','按导出时指定的净空盒和待放建筑检查，占用含液体。未提供独立建筑时无法追溯合并前的覆盖。'][n];
+}
+function validate(){
+ const [a,b,c,d]=S.border,err=[];
+ if(a>c||b>d||a<O[0]||b<O[2]||c>=O[0]+W||d>=O[2]+D)err.push('边界无效');
+ for(const [name,p] of [['spawn',S.spawn],...Object.entries(S.portals)]){
+   const [x,y,z]=p;
+   if(x<a||x>c||z<b||z>d||m.materials[get([x,y-1,z])]!==1||m.materials[get(p)]!==0||m.materials[get([x,y+1,z])]!==0)err.push(name+' 占用或越界')
+ }
+ if(document.querySelector('#poses :invalid'))err.push('请填写整数坐标');
+ $('message').textContent=err.length?err.join(' · '):'✓ 边界与落脚空间有效';$('save').disabled=err.length>0
+}
+function poses(){
+ const list=$('poses');list.replaceChildren();
+ const field=(s,p,del)=>{
+  const label=document.createElement('label');label.textContent=s;
+  const line=document.createElement('div');line.className='row';const input=document.createElement('input');input.value=p.join(' ');input.style.flex=1;
+  input.oninput=()=>{const v=input.value.trim().split(/[\s,]+/);const ok=v.length===p.length&&v.every(n=>/^-?\d+$/.test(n)&&Math.abs(+n)<=30000000);input.setCustomValidity(ok?'':'整数坐标');if(ok)p.splice(0,p.length,...v.map(Number));validate();draw()};
+  line.append(input);if(p.length===3)line.append(btn('定位',()=>focus(p)));if(del)line.append(btn('移除',del));label.append(line);list.append(label);
+ };
+ field('出生点',S.spawn);
+ for(const [n,p] of Object.entries(S.portals))field(n,p,()=>{delete S.portals[n];poses();draw()});
+ field('边界 XZ',S.border);validate()
+}
+function init(){
+ $('id').textContent=S.id;$('info').textContent=m.size.join(' × ')+'　·　'+m.nonAir.toLocaleString()+' 非空气格　·　'+m.palette.length+' 种状态';
+ names.forEach((n,i)=>$('nav').append(btn(n,()=>switchMode(i))));
+ const nums=[r.cavities.count,r.detached.count,r.collisions.length?r.collisions.reduce((v,row)=>v+row.overlap,0):'—'];
+ ['封闭空洞','分离结构','放置相交'].forEach((n,i)=>{let b=btn(n,()=>findings(i)),val=document.createElement('b');val.textContent=nums[i];b.prepend(val);$('stats').append(b)});
+ S.looks.forEach((look,i)=>{
+   let box=document.createElement('div');box.className='edit';
+   box.innerHTML='<div class="group"><b>'+(i?'B':'A')+'</b></div>';
+   for(const [k,title] of Object.entries({sky:'天空',fog:'雾气',ambient:'环境色',density:'雾量'})){
+     const label=document.createElement('label');label.textContent=title;let el=document.createElement('input');el.type=k==='density'?'range':'color';
+     if(k==='density'){el.min='0';el.max='1';el.step='.01';label.className='row';label.style.marginTop='10px'}
+     el.value=look[k];el.oninput=()=>{look[k]=k==='density'?+el.value:el.value;if(i===1&&mode!==4)switchMode(4);else draw()};
+     label.append(el);(k==='density'?box:box.firstChild).append(label)
+   }
+   $('looks').append(box)
+ });
+ $('level').oninput=e=>{cut=+e.target.value;draw()};$('down').onclick=()=>switchMode(mode,cut-1);$('up').onclick=()=>switchMode(mode,cut+1);
+ $('reset').onclick=()=>{turn=0;highlight=false;selected=S.spawn.slice();switchMode(0)};$('rotate').onclick=()=>{turn=(turn+1)%4;draw()};
+ $('locate').onclick=()=>focus(S.spawn);$('section').onclick=()=>switchMode(2,selected[0]);
+ $('use').onclick=()=>{S.spawn=selected.slice();poses();draw()};
+ $('new').onclick=()=>{if(Object.keys(S.portals).length>=64)return;let i=1;while(S.portals['gate'+i])i++;S.portals['gate'+i]=selected.slice();poses();draw()};
+ $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ const can=$('a');
+ function locate(e){const rect=can.getBoundingClientRect(),scale=Math.min(rect.width/can.width,rect.height/can.height),s=can.width/(mode===2?D:W);
+ const x=Math.floor(((e.clientX-rect.left-rect.width/2)/scale+can.width/2)/s),y=Math.floor(((e.clientY-rect.top-rect.height/2)/scale+can.height/2)/s);
+ return pointAt(x,y)}
+ can.onclick=e=>{if(mode===0||mode===4)return;let p=locate(e);if(get(p)>=0){selected=p;highlight=true;draw()}};
+ can.onmousemove=e=>{if(mode===0||mode===4)return;const p=locate(e);if(get(p)>=0)$('readout').textContent=p.join(' / ')+'　'+m.palette[get(p)]};
+ findings(0);poses();switchMode(0)
+}
+(async()=>{let zipped=Uint8Array.from(atob(payload.vox),v=>v.charCodeAt(0));
+ vox=new Uint8Array(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ if(vox.length!==W*H*D)throw Error('地图数据长度不匹配');init()})().catch(e=>{$('readout').textContent=e.message;console.error(e)})
+</script></body></html>

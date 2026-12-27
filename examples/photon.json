@@ -1,0 +1,20 @@
+{
+  "format": "vfx-photon-pack/1",
+  "effects": [
+    {
+      "format": "vfx-photon/1",
+      "id": "demo:pulse",
+      "emitters": [
+        {"name": "halo", "shape": "circle", "count": 48, "speed": [1, 3], "color": "#79ffdb"},
+        {"name": "spray", "shape": "cone", "count": 24, "speed": [3, 7], "color": "#ffc86b"}
+      ]
+    },
+    {
+      "format": "vfx-photon/1",
+      "id": "demo:shimmer",
+      "emitters": [
+        {"name": "dust", "shape": "sphere", "count": 14, "color": "#ccd8ff", "lifetime": 36}
+      ]
+    }
+  ]
+}

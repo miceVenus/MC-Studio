@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VFXStudio · 特效演出</title>
+  <link rel="stylesheet" href="../studio_common/base.css">
+  <link rel="stylesheet" href="layout.css">
+</head>
+<body>
+<header>
+  <div class="brand" aria-label="VFXStudio">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m2 6 12 21 6-10-3-5-3 6-7-12Z" fill="currentColor"/><path d="m20 4 2 6 7 2-7 2-2 6-2-6-6-2 6-2Z" fill="currentColor"/><path d="m27 18 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" fill="currentColor"/></svg>
+    <span>VFX<b>Studio</b></span>
+  </div>
+  <select id="preset" class="project" aria-label="示例与当前工程"></select>
+  <a class="studio-link optional" href="sockets.html">挂点编排 ↗</a>
+  <span class="spacer"></span>
+  <div class="tools">
+    <button class="icon ghost" id="undo" data-icon="undo" title="撤销 Ctrl Z"></button>
+    <button class="icon ghost" id="redo" data-icon="redo" title="重做 Ctrl Shift Z"></button>
+    <span class="sep optional"></span>
+    <button class="icon ghost optional" data-open="#manual" data-icon="help" title="操作说明"></button>
+    <button class="ghost" data-icon="folder" id="open" title="载入特效工程"><span class="wide">导入</span></button>
+    <button class="primary" data-icon="download" id="export" title="导出特效资源"><span class="button-label">导出资源</span></button>
+    <input type="file" id="file" accept=".json" hidden>
+  </div>
+</header>
+<main>
+ <section id="workspace">
+  <div class="viewport" id="stage">
+    <canvas id="image" aria-label="三维特效预览"></canvas>
+    <div class="overlay top-left">
+      <select id="set" aria-label="场景"><option value="altar">遗迹祭坛</option><option value="grid">方格标尺</option><option value="empty">纯色暗场</option></select>
+      <span class="sep"></span>
+      <select id="angle" aria-label="相机"><option value="free">透视</option><option value="front">正视</option><option value="side">侧视</option><option value="top">俯视</option></select>
+    </div>
+    <div class="overlay top-right">
+      <button class="icon" id="home" data-icon="center" title="复位相机 R"></button>
+      <button class="icon" id="png" data-icon="camera" title="保存当前画面"></button>
+      <button class="icon" id="expand" data-icon="expand" title="全屏查看"></button>
+    </div>
+    <div class="overlay label bottom-left"><i></i><span id="stats"></span></div>
+    <div class="overlay label bottom-right" id="cue" hidden></div>
+    <div class="overlay top-right" hidden id="hits" aria-live="polite"></div>
+  </div>
+  <section class="sequence">
+    <div class="transport row">
+      <button class="ghost icon" id="prev" data-icon="prev" title="上一 tick ←"></button>
+      <button class="primary icon" id="play" title="播放或暂停 空格"></button>
+      <button class="ghost icon" id="next" data-icon="next" title="下一 tick →"></button>
+      <button class="icon" id="loop" data-icon="loop" aria-pressed="true" title="循环"></button>
+      <select id="rate" aria-label="播放速度"><option value=".125">⅛ ×</option><option value=".25">¼ ×</option><option value=".5">½ ×</option><option value="1" selected>1 ×</option><option value="2">2 ×</option></select>
+      <span class="sep optional"></span>
+      <div class="time row"><input id="tick" type="number" min="0" step=".1" aria-label="当前 tick"><span id="end"></span></div>
+      <span class="spacer"></span>
+      <button class="ghost" data-icon="grid" id="sheet" title="生成分镜图"><span class="wide">分镜</span></button>
+      <button data-icon="plus" data-open="#add" title="添加轨道"><span class="wide">添加轨道</span></button>
+    </div>
+    <div class="scroll" id="timeline"></div>
+  </section>
+ </section>
+ <aside>
+   <nav class="tabs" aria-label="属性面板">
+     <button data-tab="track" aria-pressed="true">轨道参数</button>
+     <button data-tab="project">工程</button>
+     <button data-tab="metrics">统计</button>
+     <span class="spacer"></span>
+     <button id="json" title="编辑工程源文件" class="mono" aria-label="编辑 JSON 源文件">{ }</button>
+   </nav>
+   <section class="scroll" id="panel"></section>
+ </aside>
+</main>
+<footer><span id="hint">点选特效查轨道 · 拖动旋转 · 右键平移 · 滚轮缩放 · 空格播放</span><span id="status" class="mono"></span></footer>
+<dialog id="add">
+ <div class="row spread"><h1>添加一条轨道</h1><button class="ghost icon" data-icon="cross" data-close title="关闭"></button></div>
+ <div class="choices" id="types"></div>
+</dialog>
+<dialog id="source">
+ <div class="row spread"><h1>工程源文件</h1><button class="ghost icon" data-icon="cross" data-close title="关闭"></button></div>
+ <textarea id="doc" aria-label="特效 JSON" spellcheck="false"></textarea>
+ <p class="error" id="parseError" role="alert"></p>
+ <div class="row"><span class="hint">先校验，再应用。可撤销。</span><span class="spacer"></span><button class="primary" id="apply">应用修改</button></div>
+</dialog>
+<dialog id="manual">
+ <div class="row spread"><h1>特效演出</h1><button class="ghost icon" data-icon="cross" data-close title="关闭"></button></div>
+ <p>拖动时间标尺跳转。点轨道名编辑，用眼睛临时隐藏，按 S 独看。拖动色块移动片段，两端改变起止点。斜纹表示停止发射后的余辉。</p>
+ <p>按空格播放或暂停，左右键逐 tick，R 复位视角。左键拖动旋转，右键拖动平移，滚轮缩放。分镜会按相同相机导出 12 帧。</p>
+ <p>编辑以每秒 20 tick 为基准。第 70 tick 的战斗标记仅供游戏逻辑订阅。统计数据来自当前浏览器。</p>
+ <p>工程保留在当前页面，离开前请导出 JSON。预览器不访问存档或游戏目录。</p>
+</dialog>
+<div id="fatal" role="alert"></div><div id="toast" hidden role="status"></div>
+<script src="../studio_common/core.js"></script>
+<script src="../studio_common/view.js"></script>
+<script src="../studio_common/ui.js"></script>
+<script src="presets.js"></script>
+<script src="engine.js"></script>
+<script src="renderer.js"></script>
+<!-- STUDIO_SOURCE -->
+<script src="app.js"></script>
+</body>
+</html>

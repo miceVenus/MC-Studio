@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>@@TITLE@@ · BlockStudio</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="s-reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 .5 6M4 4v6h6"/></symbol>
+ <symbol id="s-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+ <symbol id="s-night" viewBox="0 0 24 24"><path d="M20.3 14.4A8.7 8.7 0 0 1 9.5 3.6a8.7 8.7 0 1 0 10.8 10.8Z"/><path d="M17 3v6m-3-3h6"/></symbol>
+ <symbol id="s-pin" viewBox="0 0 24 24"><path d="M19.5 10c0 5-7.5 11-7.5 11S4.5 15 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+ <symbol id="s-grid" viewBox="0 0 24 24"><path d="m12 3 10 7-10 7L2 10Zm-10 11 10 7 10-7"/></symbol>
+ <symbol id="s-orbit" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12m-9-5 9 5 9-5M7.4 4.6l9.1 5"/></symbol>
+ <symbol id="s-walk" viewBox="0 0 24 24"><circle cx="14" cy="4" r="1.9"/><path d="m6 13 2-4 5-1 3 4 4 1m-7-5-3 7 5 2 1 5M5 21l3-2 2-4"/></symbol>
+ <symbol id="s-key" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></symbol>
+</svg>
+<canvas id="viewport" tabindex="0" aria-label="三维结构预览"></canvas>
+<div id="pins" hidden></div>
+<header>
+  <div id="identity">
+    <div class="brand">
+       <svg viewBox="0 0 30 31" aria-hidden="true"><path fill="currentColor" d="M2 9l12 6v14L2 22zm14 6 12-6v6l-12 6zm0 8 12-6v5l-12 7z"/><path fill="var(--accent)" d="M2 6.8 15 0l13 6.8L15 13.4z"/></svg>
+       <b>BlockStudio</b>
+    </div>
+    <div class="project">
+      <h1 id="title"></h1>
+      <div id="summary"></div>
+    </div>
+  </div>
+  <div class="tools glass">
+    <button id="pin" title="显示玩法标记 (M)" aria-label="显示玩法标记" aria-pressed="false"><svg><use href="#s-pin"/></svg></button>
+    <button id="night" title="切换昼夜 (N)" aria-label="切换昼夜" aria-pressed="false"><svg><use href="#s-night"/></svg></button>
+    <button id="reset" title="恢复全景 (R)" aria-label="恢复全景"><svg><use href="#s-reset"/></svg></button>
+    <button id="full" title="全屏 (F)" aria-label="全屏"><svg><use href="#s-full"/></svg></button>
+  </div>
+</header>
+<div id="note" role="status"></div>
+<div id="pick" class="glass" hidden></div>
+<aside id="cut" class="glass">
+  <svg><use href="#s-grid"/></svg>
+  <input type="range" id="slice" min="0" step="1" aria-label="显示到哪一层">
+  <output id="layer" for="slice"></output>
+</aside>
+<footer>
+ <div id="controls" class="glass">
+   <button data-view="hero" title="环绕 (1)" aria-pressed="true"><svg><use href="#s-orbit"/></svg>环绕</button>
+   <button data-view="front" title="正面 (2)">正面</button>
+   <button data-view="top" title="俯视 (3)">俯视</button>
+   <span class="divide"></span>
+   <button data-view="walk" title="第一人称 (4)"><svg><use href="#s-walk"/></svg>漫游</button>
+ </div>
+ <div id="tip"></div>
+</footer>
+<button id="help" class="glass" title="操作说明 (?)" aria-label="操作说明"><svg><use href="#s-key"/></svg></button>
+<div class="glass" id="shortcuts" hidden>
+  <strong>操作</strong>
+  <dl><dt>拖动 / 双指</dt><dd>环绕 / 缩放</dd><dt>右键拖动</dt><dd>平移</dd><dt>点击</dt><dd>检查方块</dd>
+  <dt>1 · 2 · 3 · 4</dt><dd>切换视角</dd><dt>W A S D · Q E</dt><dd>漫游移动 · 升降</dd>
+  <dt>N · M · G</dt><dd>昼夜 · 标记 · 网格</dd><dt>[ · ]</dt><dd>调整剖面</dd>
+  <dt>C · K</dt><dd>灰模 · 导出相机</dd><dt>Alt + 点击</dt><dd>穿透玻璃选取</dd>
+  <dt>R · Esc</dt><dd>恢复全景</dd></dl>
+  <span id="profile"></span>
+</div>
+<div id="loading" role="status">正在构建三维预览…</div>
+<script type="application/json" id="scene">@@DATA@@</script>
+<script>@@JS@@</script>
+</body>
+</html>

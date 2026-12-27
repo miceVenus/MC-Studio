@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "battlestudio"
+version = "0.1.0"
+description = "Validate combat scenarios and inspect recorded damage and replay evidence."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "battlestudio/_protocol/LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["Pillow>=10","imageio-ffmpeg>=0.5","PyYAML>=6,<7"]
+
+[project.scripts]
+battlestudio = "battlestudio.cli:main"
+
+[tool.setuptools]
+packages = ["battlestudio", "battlestudio._protocol"]
+
+[tool.setuptools.package-data]
+battlestudio = ["*.html"]

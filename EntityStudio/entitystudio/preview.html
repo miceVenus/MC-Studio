@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EntityStudio</title>
+<style>
+:root{color-scheme:dark;--bg:#0b141b;--panel:#101e27;--text:#e8f2f4;--dim:#97afb9;--edge:#273945;--accent:#70ead2;--orange:#ffb571;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit;color:inherit;cursor:pointer}button,select{background:#192c37;padding:7px 14px;border:1px solid #304653;border-radius:7px;transition:all .15s}button:hover,select:hover{border-color:var(--dim)}.active{background:#163f41;border-color:#378179;color:var(--accent)}a{color:var(--accent);text-decoration:none}h1,h2,p{margin:0}header,.line,.row,.buttons,.controls{display:flex;align-items:center;gap:10px}.line,header{justify-content:space-between}header{border-bottom:1px solid var(--edge);padding:0 28px;height:62px}.logo{font-size:18px;letter-spacing:-.4px;font-weight:700}.logo svg{height:29px;color:var(--accent)}.logo b{color:var(--accent)}.mono,small,code,output{font:13px/1.5 Consolas,monospace;letter-spacing:.2px}small,code,.dim{color:var(--dim)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 314px;min-height:calc(100dvh - 62px)}aside{background:var(--panel);border-left:1px solid var(--edge)}section{padding:20px 23px;border-bottom:1px solid var(--edge)}h1{font-size:26px}h2{font-size:15px}.viewport{display:flex;flex-direction:column;min-width:0}.stage{position:relative;flex:1;background:radial-gradient(ellipse at 50% 42%,#1d3840 0%,#12222b 65%,#0b171f);min-height:440px;overflow:hidden}.stage canvas{position:absolute;width:100%;height:100%;inset:0;touch-action:none}.stage #gl{cursor:grab}.stage #gl:active{cursor:grabbing}#hud{pointer-events:none}#view{position:absolute;top:19px;left:22px;display:flex;gap:8px}#view button{padding:5px 11px;background:#0c1c26be;backdrop-filter:blur(6px)}#view button:hover{background:#1b3c46}#view button.active{color:var(--accent)}.hint{position:absolute;bottom:14px;left:22px;color:#94b2bf;font-size:12px;text-shadow:0 1px #061823;pointer-events:none}#phase{position:absolute;top:24px;right:22px;color:var(--orange);font-size:14px;font-weight:600}#warn{display:none;position:absolute;inset:45% 10% auto;text-align:center;color:var(--orange)}
+.transport{background:#0f1b24;border-top:1px solid var(--edge);padding:17px 24px 20px}.controls{margin:16px 0 3px}.rail{position:relative;flex:1;display:flex}input[type=range]{accent-color:var(--accent);width:100%;margin:0;height:24px}input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}#hit{position:absolute;background:var(--orange);top:-2px;bottom:-2px;width:2px;pointer-events:none}#hit:before{content:'◆';position:absolute;top:-11px;left:-5px;font-size:12px;color:var(--orange)}#screen{width:82px;text-align:right}.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.stat div{color:var(--dim);font-size:13px}.stat strong{display:block;font:23px/1.2 Consolas;color:var(--text)}
+.buttons{flex-wrap:wrap}.settings{display:flex;flex-wrap:wrap;gap:10px 20px;margin:14px 0}label{display:flex;align-items:center;gap:5px;cursor:pointer}.field{width:100%;margin-top:12px}.texture{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.texture img{width:100%;border-radius:6px;display:block;image-rendering:pixelated;margin-bottom:6px;background:repeating-conic-gradient(#223440 0 25%,#12232d 0 50%) 0/18px 18px}.texture a{text-align:center;font-size:13px}#select{width:100%}dl{display:grid;grid-template-columns:1fr auto;margin:10px 0 0;gap:7px}dt{color:var(--dim)}dd{margin:0;font:14px/1.6 Consolas}#toggle{min-width:68px;color:#082621;background:var(--accent);font-weight:650}#gid{word-wrap:break-word}#footer{font-size:12px;line-height:1.8}
+@media(max-width:880px){main{grid-template-columns:1fr}.stage{height:58dvh;min-height:350px;flex:auto}.transport{padding:14px}header{padding:0 14px;height:52px}.desktop{display:none!important}#view{left:10px;top:10px;gap:4px}#view button{padding:5px 8px}#phase{top:16px;right:12px}.hint{left:10px;bottom:8px}.buttons{gap:6px}.buttons button,select{padding:6px 10px}.controls{gap:7px}aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-left:0}section{padding:16px}aside>section:first-child,#footer{grid-column:1/-1}#frameInfo{display:none}}@media(max-width:560px){aside{display:block}.row{flex-wrap:wrap}button,select{font-size:13px}#loop{width:16px}#showHit{display:none}}
+@media(min-width:881px){
+ main{height:max(565px,calc(100dvh - 62px));min-height:0}
+ aside{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#32545b transparent}
+ .stage{min-height:0}.viewport{min-height:0}
+ section{padding:15px 22px}.texture img{max-height:110px;object-fit:contain}
+}
+/*STYLE*/
+.stage.combatEye{flex:none;width:100%;height:auto;min-height:0;aspect-ratio:16/9;margin:auto}
+.viewport:has(.combatEye){overflow-y:auto}
+.stage.combatEye #view,.stage.combatEye .hint{display:none}
+</style>
+</head>
+<body>
+<header><div class="row logo"><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M15 1 28 8v14L15 29 2 22V8zM5 10v10l8.5 4.7v-10zm11.5 4.7v10L25 20V10z"/></svg><span>Entity<b>Studio</b></span><span class="desktop"><small> &nbsp; / &nbsp; 实体工作台</small></span></div><div class="row"><small id="revision"></small><button id="save">导出 PNG</button></div></header>
+<main>
+<div class="viewport">
+<div class="stage">
+<canvas id="gl" aria-label="游戏实体三维模型"></canvas><canvas id="hud"></canvas>
+<div id="view"><button data-view="angle" class="active">斜视</button><button data-view="front">正面</button><button data-view="side">侧面</button><button data-view="top">俯视</button><button data-view="back">背面</button><button id="reset" title="复位视图">⟳</button></div>
+<output id="phase"></output>
+<div class="hint">单击拾取 · 拖动旋转 · 滚轮缩放 · 空格播放 · ← → 逐刻</div>
+<div id="warn"></div>
+</div>
+<div class="transport">
+<div class="line"><div class="buttons" id="clips"></div><div class="row"><small id="frameInfo"></small><select id="stage" aria-label="战斗阶段"><option value="1">常态</option><option value="2">二阶段</option></select><select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select></div></div>
+<div class="controls"><button id="toggle">暂停</button><button id="prev" title="上一刻">‹</button><button id="next" title="下一刻">›</button><div class="rail"><input id="timeline" type="range" min="0" value="0" step="0.01" aria-label="动画时间"><span id="hit"></span></div><output id="screen"></output></div>
+<div id="lanes" aria-label="动作事件轨道"></div>
+</div>
+</div>
+<aside>
+<section><small id="latin"></small><h1></h1><code id="gid"></code><div class="stat" id="stats"></div></section>
+<section><div class="line"><h2>战斗事件</h2><div class="row"><button id="exportPlan">导出事件</button><button id="jump">定位命中帧</button></div></div>
+<div id="events"></div><div class="line" id="skill"></div></section>
+<section><div class="line"><h2>取景</h2><select id="framing" aria-label="取景范围"><option value="entity">仅实体</option><option value="range">实体与攻击范围</option><option value="fixed">固定当前机位</option></select></div>
+<small id="motionInfo" style="display:block;overflow-wrap:anywhere"></small></section>
+<section id="queryInputs" hidden></section>
+<section><div class="line"><h2>检查图层</h2><code>16 px / 格</code></div>
+<div class="settings">
+<label><input id="circle" type="checkbox" checked>攻击预警</label>
+<label><input id="regions" type="checkbox">动态判定</label>
+<label><input id="anchors" type="checkbox">骨骼挂点</label>
+<label><input id="trail" type="checkbox">运动轨迹</label>
+<label><input id="bounds" type="checkbox">碰撞箱</label>
+<label><input id="rig" type="checkbox">骨骼</label>
+<label><input id="player" type="checkbox">玩家参照</label>
+<label><input id="dark" type="checkbox">夜光</label>
+</div>
+<div class="legend" hidden id="legend"><span>攻击</span><span>受击</span><span>弱点</span><span>发射</span><span>轨迹</span></div>
+<select id="zone" aria-label="判定区域"><option value="">全部判定区域</option></select>
+<select id="socket" aria-label="跟踪挂点"><option value="">全部挂点</option></select>
+<p id="coords" class="mono dim"></p>
+</section>
+<section><div class="line"><h2>组件拾取</h2><code id="face"></code></div>
+<select id="select" aria-label="选中骨骼"><option value="">全部骨骼</option></select><p class="mono dim" id="point"></p>
+<p id="picked"></p>
+</section>
+<section><div class="line"><h2>像素贴图</h2><code id="dimensions"></code></div><div class="texture"><a id="skin"><img alt="基础纹理图集">基础色 ↓</a><a id="glow"><img alt="发光遮罩">自发光 ↓</a></div></section>
+<section id="footer" class="dim">挂点使用模型像素。预警按最大射程展示，命中由游戏服务端判定。</section>
+</aside></main><script>const d=/*RIG*/null;</script>
+<script>/*SCRIPT*/</script>
+</body></html>

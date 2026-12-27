@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>@@TITLE@@ · BlockStudio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171d;color:#e8f0f5;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:2000px;margin:auto;padding:0 clamp(14px,3vw,48px);height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:12px}
+header,footer,.identity,nav,.readout{display:flex;align-items:center;justify-content:space-between;gap:18px}
+header{padding:20px 0 6px}h1{font-size:19px;margin:0;letter-spacing:.2px}small{font-size:12px;color:#96a9b7}
+strong{display:flex;align-items:center;gap:8px;font-size:16px;letter-spacing:-.4px}svg{width:26px;height:26px}
+.identity{justify-content:flex-start}nav a{background:#1e2c36;padding:8px 14px;border:1px solid #334653;border-radius:7px}
+a{color:#c6efdf;text-decoration:none}a:hover,button:hover{color:#8ff2d4}
+section{display:grid;place-items:center;min-height:0;overflow:hidden;background:#181f26;border-radius:10px;position:relative}
+#stage{display:block;max-height:100%;max-width:100%;position:relative;aspect-ratio:10/7;height:100%;cursor:crosshair}
+#photo{display:block;width:100%;height:100%;object-fit:fill;user-select:none}
+#reticle{position:absolute;width:19px;height:19px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #25ffe0;box-shadow:0 0 0 1px #09202b,0 0 12px #031615aa;pointer-events:none}
+#reticle:after{content:"";position:absolute;inset:6px;background:#09202b;border-radius:50%}
+#views{display:flex;align-items:flex-start;overflow-x:auto;gap:10px;padding:0 1px 9px;scrollbar-width:thin;scrollbar-color:#47606e #161e25}
+button{color:inherit;font:inherit;background:none;cursor:pointer;padding:0;border:0}
+#views button{flex:0 0 102px;text-align:left;color:#91a2b0;font-size:12px;min-width:0}
+#views img{display:block;width:100%;aspect-ratio:10/7;object-fit:contain;background:#24323b;border-radius:6px;margin-bottom:5px}
+#views button[aria-current=true] img{outline:2px solid #83eacd;outline-offset:-2px}
+#views button[aria-current=true]{color:#83eacd}
+#views b{font-weight:400;line-height:1.8;white-space:nowrap;max-width:102px;overflow:hidden;text-overflow:ellipsis;display:block}
+footer{padding:0 0 20px;color:#91a2b0;font-size:12px}code{font:13px ui-monospace,Consolas,monospace;white-space:nowrap;color:#b9f7e3}
+.readout{gap:12px;min-width:0}.readout b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:21vw}
+#command{border:1px solid #38505c;background:#15232d;padding:6px 10px;border-radius:6px;color:#b9f7e3;font-size:13px}
+#command:disabled{cursor:default;color:#84a0b1}#manual{padding:8px;background:#1e303c;color:white;min-width:40%;border:0}
+@media(max-width:760px){main{gap:10px;min-height:520px}header{padding:12px 0 0}.identity{gap:10px}strong span,small,#hint,footer span{display:none}
+h1{font-size:16px}nav{gap:6px}nav a{padding:6px 8px;font-size:12px}#views button{flex-basis:79px}footer{padding:0 0 10px;flex-wrap:wrap;gap:10px}
+#command{font-size:12px}.readout{gap:7px}code{font-size:11px}}
+main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}
+main>*,section,#stage{min-width:0}
+</style>
+<main>
+<header><div class="identity"><strong><svg viewBox="0 0 30 31" aria-hidden="true"><path fill="#e5efee" d="M2 9l12 6v14L2 22zm14 6 12-6v6l-12 6zm0 8 12-6v5l-12 7z"/><path fill="#83eacd" d="M2 6.8 15 0l13 6.8L15 13.4z"/></svg><span>BlockStudio</span></strong>
+<div><h1>@@TITLE@@</h1><small>@@SIZE@@　·　@@COUNT@@ 个视角</small></div></div>
+<nav><a id="raw" target="_blank" rel="noopener">原图 ↗</a>@@LINK@@</nav></header>
+<section><div id="stage"><img draggable="false" alt="" id="photo"><div id="reticle" hidden></div></div></section>
+<div class="readout"><b id="name"></b><code id="xy">X —　Y —</code><small id="hint">点击图像选中像素，按 ← → 切换视角</small><input hidden readonly id="manual"><button disabled id="command">复制反查命令</button></div>
+<div><div id="views"></div><footer><span>@@ID@@　·　@@REV@@</span><a id="camera" download>保存相机参数 ↓</a></footer></div>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), items=JSON.parse($("data").textContent),photo=$("photo"),stage=$("stage"),pos=$("reticle");
+let current=0,command="";
+function resize(){
+  const box=stage.parentNode.getBoundingClientRect(),ratio=photo.naturalWidth/photo.naturalHeight||10/7;
+  const width=Math.min(box.width,box.height*ratio);
+  stage.style.width=width+"px";stage.style.height=(width/ratio)+"px";
+}
+function choose(i){
+  current=(i+items.length)%items.length;
+  const item=items[current];photo.src=item.image;photo.alt=item.label;
+  $("raw").href=item.image;$("camera").href=item.image.replace(/\.png$/,".camera.json");
+  $("name").textContent=(current+1)+" / "+items.length+"　"+item.label;
+  $("xy").textContent="X —　Y —";pos.hidden=true;
+  $("command").disabled=true;$("command").textContent="复制反查命令";$("manual").hidden=true;
+  for(const b of $("views").children)b.setAttribute("aria-current",b===item.button?"true":"false");
+  const a=item.button.getBoundingClientRect(),b=$("views").getBoundingClientRect();
+  if(a.left<b.left||a.right>b.right)$("views").scrollLeft+=a.left-b.left-(b.width-a.width)/2;
+}
+const cover=items.findIndex(x=>x.key==="portrait");
+if(cover>0)items.unshift(items.splice(cover,1)[0]);
+items.forEach((item,i)=>{
+  const b=item.button=document.createElement("button"),img=document.createElement("img"),label=document.createElement("b");
+  img.src=item.image;img.alt="";label.textContent=item.label;b.title=item.label;
+  b.append(img,label);b.onclick=()=>choose(i);$("views").append(b);
+});
+function point(e){
+  const rect=photo.getBoundingClientRect();
+  return [Math.max(0,Math.min(photo.naturalWidth-1,Math.floor((e.clientX-rect.left)*photo.naturalWidth/rect.width))),
+          Math.max(0,Math.min(photo.naturalHeight-1,Math.floor((e.clientY-rect.top)*photo.naturalHeight/rect.height)))];
+}
+function read(p){$("xy").textContent="X "+p[0]+"　Y "+p[1];}
+photo.addEventListener("pointermove",e=>{if(pos.hidden)read(point(e));});
+photo.onclick=e=>{
+  const [x,y]=point(e);
+  pos.style.left=(100*(x+.5)/photo.naturalWidth)+"%";pos.style.top=(100*(y+.5)/photo.naturalHeight)+"%";pos.hidden=false;
+  read([x,y]);$("command").disabled=false;$("command").textContent="复制反查命令";$("manual").hidden=true;
+  // Quote the path as a PowerShell literal so a scene title cannot create a second command.
+  const path=items[current].command_path.replaceAll("'","''");
+  command="python -m blockstudio pick '"+path+"' "+x+" "+y;
+};
+$("command").onclick=async()=>{
+  try{await navigator.clipboard.writeText(command);$("command").textContent="已复制";}
+  catch{$("manual").value=command;$("manual").hidden=false;$("manual").select();}
+};
+photo.onload=resize;addEventListener("resize",resize);
+addEventListener("keydown",e=>{if(e.key==="ArrowLeft")choose(current-1);if(e.key==="ArrowRight")choose(current+1);});
+const preferred=items.findIndex(x=>x.key===(new URLSearchParams(location.search).get("view")||"portrait"));
+choose(Math.max(0,preferred));resize();
+</script></html>

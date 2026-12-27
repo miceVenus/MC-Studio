@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>挂点编排 · VFXStudio</title>
+<link rel="stylesheet" href="../studio_common/base.css">
+<link rel="stylesheet" href="sockets.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m2 6 12 21 6-10-3-5-3 6-7-12Z" fill="currentColor"/><path d="m20 4 2 6 7 2-7 2-2 6-2-6-6-2 6-2Z" fill="currentColor"/><path d="m27 18 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" fill="currentColor"/></svg><span>VFX<b>Studio</b></span></div>
+  <span class="optional">挂点编排</span>
+  <select id="action" class="project" aria-label="选择动作"></select>
+  <div class="segmented" id="variants" aria-label="动作阶段"></div>
+  <div class="spacer"></div>
+  <div class="tools">
+    <button class="ghost icon" id="undo" data-icon="undo" title="撤销"></button>
+    <button class="ghost icon" id="redo" data-icon="redo" title="重做"></button>
+    <span class="sep optional"></span>
+    <button id="load" class="ghost" data-icon="folder" title="打开 EntityStudio 的 interface.zip 或编排 JSON"><span class="wide">导入接口</span></button>
+    <input id="in" type="file" hidden accept=".zip,.json">
+    <button class="primary" id="save" data-icon="download" title="保存绑定和效果资源"><span class="wide">导出编排</span></button>
+  </div>
+</header>
+<main>
+  <section id="editor">
+    <div class="viewport" id="stage">
+      <canvas id="image" aria-label="实体姿态与特效预览"></canvas>
+      <div class="overlay top-left">
+        <button id="character" class="ghost" aria-pressed="true" title="切换模型和骨架">模型</button>
+        <button id="pins" class="ghost" aria-pressed="false">挂点</button>
+        <button id="danger" class="ghost" aria-pressed="true">预警</button>
+        <button id="volume" class="ghost" aria-pressed="false">判定体</button>
+      </div>
+      <div class="overlay top-right">
+        <button id="home" class="icon ghost" data-icon="center" title="复位相机"></button>
+        <button id="shot" class="icon ghost" data-icon="camera" title="保存当前画面"></button>
+        <button id="expand" class="icon ghost" data-icon="expand" title="全屏"></button>
+      </div>
+      <div id="pin" hidden></div>
+      <div id="stats" class="overlay bottom-left mono">正在读取接口包</div>
+      <div id="error" role="alert" hidden></div>
+    </div>
+    <div id="transport" class="row">
+      <button id="back" class="icon ghost" data-icon="prev" title="上一刻"></button>
+      <button id="play" class="icon primary" data-icon="play" title="播放 / 暂停"></button>
+      <button id="next" class="icon ghost" data-icon="next" title="下一刻"></button>
+      <select id="rate" aria-label="播放倍率"><option value=".25">¼ ×</option><option value=".5">½ ×</option><option value="1" selected>1 ×</option><option value="2">2 ×</option></select>
+      <span class="sep"></span>
+      <span class="mono"><input type="number" id="tick" min="0" step=".1" aria-label="施法刻"><span id="end"></span></span>
+      <span id="sourceTick" class="hint optional"></span>
+      <div class="spacer"></div>
+      <button id="hit" data-icon="target">跳到命中</button>
+    </div>
+    <div id="lanes"></div>
+  </section>
+  <aside>
+    <nav class="tabs"><button data-tab="bind" aria-pressed="true">信号绑定</button><button data-tab="asset">效果资源</button><button data-tab="audit">事件核对</button></nav>
+    <section id="panel" class="scroll"></section>
+  </aside>
+</main>
+<footer><span id="identity">正在校验文件</span><span id="revision" class="mono"></span></footer>
+<dialog id="json">
+  <div class="row spread"><h1>特效源文件</h1><button class="icon ghost" data-icon="cross" data-close title="关闭"></button></div>
+  <textarea id="text" spellcheck="false" aria-label="资源 JSON"></textarea>
+  <p class="error" id="message"></p>
+  <div class="row spread"><span class="hint">保留资源 ID。按 Esc 取消。</span><button id="apply" class="primary">校验并应用</button></div>
+</dialog>
+<div id="fatal" role="alert"></div><div id="toast" hidden role="status"></div>
+<script src="../studio_common/core.js"></script>
+<script src="../studio_common/view.js"></script>
+<script src="../studio_common/ui.js"></script>
+<script src="engine.js"></script>
+<script src="renderer.js"></script>
+<script src="reef.js"></script>
+<script src="interface.js"></script>
+<script src="sockets-fixture.js"></script>
+<script src="sockets-mesh.js"></script>
+<script src="sockets.js"></script>
+</body>
+</html>

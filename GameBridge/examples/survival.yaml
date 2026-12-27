@@ -1,0 +1,14 @@
+preset: survival
+gameMode: survival
+difficulty: normal
+allowCommands: false
+generateStructures: true
+bonusChest: false
+frozen: true
+arena: none
+rules:
+  doMobSpawning: true
+  naturalRegeneration: true
+  doDaylightCycle: true
+  doWeatherCycle: true
+  randomTickSpeed: 3

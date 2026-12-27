@@ -1,0 +1,27 @@
+name: 独立实体与客户端替换验收
+dimension: minecraft:overworld
+mode: spectator
+hud: false
+steps:
+  - arena: flat
+  - spawn: {id: native, type: minecraft:cow, pos: [-3, 0, 0], yaw: 0, ai: true}
+  - spawn: {id: standalone, type: reefcrab:crystal_crab, pos: [3, 0, 0], yaw: 0, ai: false}
+  - wait: 5
+  - camera: {mode: free, pos: [0, 3, 9], look: [0, 1, 0], hud: false, fov: 50}
+  - screenshot: renderers
+  - entity: {id: native}
+  - assert:
+      last.entities.0.client.lastDraw.renderer: dev.lab.replace.entities.crystal_crab_rig.client.StudioRenderer
+      last.entities.0.client.recentDraw: true
+      last.entities.0.type: minecraft:cow
+      last.entities.0.ai: true
+      last.entities.0.hp: 10
+  - entity: {id: standalone}
+  - assert:
+      last.entities.0.type: reefcrab:crystal_crab
+      last.entities.0.client.lastDraw.renderer: dev.lab.standalone.client.StudioRenderer
+      last.entities.0.client.recentDraw: true
+  - hurt: {id: native, amount: 1}
+  - wait: 3
+  - assert: {actors.native.hp: 9, actors.native.ai: true}
+  - screenshot: hurt

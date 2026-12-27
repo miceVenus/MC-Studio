@@ -1,0 +1,1460 @@
+{
+  "format": "battlestudio/1",
+  "id": "handoff",
+  "title": "水晶螃蟹 · 战斗与客户端联合验收",
+  "camera": {
+    "pos": [
+      -8,
+      4.6,
+      8.1
+    ],
+    "look": [
+      0,
+      1.65,
+      1.9
+    ],
+    "fov": 37,
+    "frames": 12,
+    "boxes": false
+  },
+  "fixtures": {
+    "duel": [
+      {
+        "op": "player",
+        "id": "Diver",
+        "pos": [
+          0,
+          0,
+          3.65
+        ],
+        "yaw": 180
+      },
+      {
+        "op": "step",
+        "ticks": 62
+      },
+      {
+        "op": "spawn",
+        "id": "crab",
+        "type": "entitystudio:crystal_crab",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "ai": false,
+        "yaw": 0
+      },
+      {
+        "op": "step",
+        "ticks": 2
+      }
+    ],
+    "original": [
+      {
+        "op": "paste",
+        "template": "altar.nbt",
+        "markers": "altar.markers.json",
+        "pos": [
+          -3,
+          -1,
+          -3
+        ],
+        "as": "stage"
+      },
+      {
+        "op": "player",
+        "id": "Diver",
+        "pos": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            0,
+            0,
+            3.4
+          ]
+        },
+        "yaw": 180
+      },
+      {
+        "op": "player",
+        "id": "Pearl",
+        "pos": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            3.4,
+            0,
+            0
+          ]
+        },
+        "yaw": 180
+      },
+      {
+        "op": "modify",
+        "id": "Diver",
+        "equipment": {
+          "mainhand": "$result.stage.markers.offering.data.offer"
+        }
+      },
+      {
+        "op": "modify",
+        "id": "Pearl",
+        "equipment": {
+          "mainhand": "$result.stage.markers.offering.data.offer"
+        }
+      },
+      {
+        "op": "step",
+        "ticks": 3
+      }
+    ],
+    "moved": [
+      {
+        "op": "paste",
+        "template": "altar.nbt",
+        "markers": "altar.markers.json",
+        "pos": [
+          3,
+          -1,
+          -8
+        ],
+        "as": "stage"
+      },
+      {
+        "op": "player",
+        "id": "Diver",
+        "pos": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            0,
+            0,
+            3.4
+          ]
+        },
+        "yaw": 180
+      },
+      {
+        "op": "player",
+        "id": "Pearl",
+        "pos": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            3.4,
+            0,
+            0
+          ]
+        },
+        "yaw": 180
+      },
+      {
+        "op": "modify",
+        "id": "Diver",
+        "equipment": {
+          "mainhand": "$result.stage.markers.offering.data.offer"
+        }
+      },
+      {
+        "op": "modify",
+        "id": "Pearl",
+        "equipment": {
+          "mainhand": "$result.stage.markers.offering.data.offer"
+        }
+      },
+      {
+        "op": "step",
+        "ticks": 3
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "BT-A",
+      "title": "重击 · 预警、扣血与独立爆点",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 52,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        }
+      ],
+      "frames": [
+        0,
+        8,
+        15,
+        16,
+        23,
+        24,
+        28,
+        31,
+        40,
+        48,
+        52
+      ],
+      "expect": [
+        {
+          "event": "timeline",
+          "at": 0,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "start",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 8,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "lock",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 16,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "warning",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 24,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "damage",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 28,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "knockback",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 40,
+          "actor": "crab",
+          "where": {
+            "cue.track": "combat",
+            "cue.action": "end",
+            "clip": "tidal_crush"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "actor": "crab",
+          "where": {
+            "cue.track": "fx"
+          },
+          "count": 6
+        },
+        {
+          "event": "timeline",
+          "actor": "crab",
+          "where": {
+            "cue.socket": "impact_origin",
+            "cue.track": "sound"
+          },
+          "at": 24,
+          "count": 1
+        },
+        {
+          "event": "warning",
+          "actor": "crab",
+          "at": 16,
+          "where": {
+            "volume": "dive"
+          },
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "at": 24,
+          "where": {
+            "source": "crab",
+            "amount": 8
+          },
+          "count": 1
+        },
+        {
+          "event": "skill.knockback",
+          "actor": "crab",
+          "at": 28,
+          "where": {
+            "count": 1
+          },
+          "count": 1
+        },
+        {
+          "path": "frames.23.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "path": "frames.24.server.Diver.hp",
+          "eq": 12
+        },
+        {
+          "path": "frames.15.client.entities.crab.visual.decal",
+          "eq": false
+        },
+        {
+          "path": "frames.16.client.entities.crab.visual.decal",
+          "eq": true
+        },
+        {
+          "path": "final.crab.state.phase",
+          "eq": "idle"
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            0,
+            8,
+            15,
+            16,
+            23,
+            24,
+            28,
+            31
+          ]
+        },
+        {
+          "event": "timeline",
+          "where": {
+            "cue.id": "fx_impact",
+            "cue.action": "reef/impact"
+          },
+          "at": 24,
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "where": {
+            "cue.id": "sound_strike",
+            "cue.action": "reef/strike"
+          },
+          "at": 24,
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "where": {
+            "cue.id": "damage",
+            "cue.track": "combat"
+          },
+          "at": 24,
+          "count": 1
+        }
+      ],
+      "presentation": {
+        "fullCast": true,
+        "timing": "frozen",
+        "serverToleranceTicks": 0,
+        "positionToleranceBlocks": 0.002,
+        "requireStop": true,
+        "captureLimit": 32
+      }
+    },
+    {
+      "id": "BT-B",
+      "title": "两次施法 · 原第 16 刻变为实际第 12 刻",
+      "setup": [
+        {
+          "op": "time",
+          "value": 12700
+        },
+        {
+          "op": "paste",
+          "template": "altar.nbt",
+          "markers": "altar.markers.json",
+          "pos": [
+            -3,
+            -1,
+            -3
+          ],
+          "as": "stage"
+        },
+        {
+          "op": "player",
+          "id": "Diver",
+          "pos": [
+            0,
+            0,
+            3.4
+          ],
+          "yaw": 180
+        },
+        {
+          "op": "modify",
+          "id": "Diver",
+          "equipment": {
+            "mainhand": "$result.stage.markers.offering.data.offer"
+          }
+        },
+        {
+          "op": "step",
+          "ticks": 62
+        },
+        {
+          "op": "act",
+          "id": "Diver",
+          "action": "interact",
+          "pos": "$result.stage.markers.offering.at"
+        },
+        {
+          "op": "list",
+          "type": "entitystudio:crystal_crab",
+          "as": "spawn"
+        },
+        {
+          "op": "attach",
+          "id": "crab",
+          "uuid": "$result.spawn.entities.0.uuid"
+        },
+        {
+          "op": "modify",
+          "id": "crab",
+          "ai": false
+        },
+        {
+          "op": "step",
+          "ticks": 3
+        }
+      ],
+      "camera": {
+        "pos": [
+          -9,
+          5.3,
+          7.5
+        ],
+        "look": [
+          0,
+          1.85,
+          1.65
+        ],
+        "fov": 39,
+        "frames": 10,
+        "boxes": false,
+        "hud": true
+      },
+      "ticks": 80,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver"
+        },
+        {
+          "at": 7,
+          "op": "modify",
+          "id": "crab",
+          "hp": 32
+        },
+        {
+          "at": 40,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "force": true
+        }
+      ],
+      "frames": [
+        0,
+        8,
+        15,
+        16,
+        36,
+        40,
+        51,
+        52,
+        55,
+        56,
+        70,
+        80
+      ],
+      "expect": [
+        {
+          "path": "initial.crab.state.stage",
+          "eq": 1
+        },
+        {
+          "event": "boss.stage",
+          "actor": "crab",
+          "where": {
+            "stage": 2
+          },
+          "at": 8,
+          "count": 1
+        },
+        {
+          "path": "frames.8.server.crab.state.hit",
+          "eq": 16
+        },
+        {
+          "path": "frames.8.client.entities.crab.visual.stage",
+          "eq": 2
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "at": 16,
+          "count": 1,
+          "where": {
+            "amount": 8
+          }
+        },
+        {
+          "path": "frames.51.server.Diver.hp",
+          "eq": 12
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "at": 52,
+          "count": 1,
+          "where": {
+            "amount": 10
+          }
+        },
+        {
+          "path": "frames.52.client.entities.crab.visual.radius",
+          "near": [
+            2.2,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.52.client.entities.crab.visual.pose",
+          "eq": 16,
+          "note": "二阶段 12 刻仍对齐原动画第 16 刻落钳姿势"
+        },
+        {
+          "path": "frames.70.server.crab.state.cooldown",
+          "eq": 28
+        },
+        {
+          "path": "final.crab.state.stage",
+          "eq": 2
+        },
+        {
+          "path": "final.Diver.hp",
+          "eq": 2
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            0,
+            8,
+            15,
+            16,
+            40,
+            51,
+            52,
+            55
+          ]
+        },
+        {
+          "event": "timeline",
+          "at": 16,
+          "where": {
+            "cast": 1,
+            "stage": 1,
+            "frame": 16,
+            "cue.id": "fx_impact"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 52,
+          "where": {
+            "cast": 2,
+            "stage": 2,
+            "frame": 12,
+            "cue.tick": 16,
+            "cue.id": "fx_impact"
+          },
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "at": 56,
+          "where": {
+            "cast": 2,
+            "cue.id": "fx_impact"
+          },
+          "count": 0
+        },
+        {
+          "event": "timeline",
+          "where": {
+            "cue.id": "fx_impact"
+          },
+          "count": 2
+        }
+      ],
+      "presentation": {
+        "fullCast": true,
+        "timing": "frozen",
+        "serverToleranceTicks": 0,
+        "positionToleranceBlocks": 0.002,
+        "requireStop": true,
+        "captureLimit": 32
+      }
+    },
+    {
+      "id": "BT-C",
+      "title": "并发 · 中断左侧施法，重发右侧表现消息",
+      "style": "flat",
+      "ticks": 54,
+      "presentation": {
+        "fullCast": true,
+        "timing": "frozen",
+        "serverToleranceTicks": 0,
+        "positionToleranceBlocks": 0.002,
+        "requireStop": true,
+        "captureLimit": 32,
+        "replay": {
+          "at": 25,
+          "actor": "east",
+          "cast": 1,
+          "clip": "tidal_crush",
+          "cueId": "fx_impact"
+        }
+      },
+      "camera": {
+        "pos": [
+          -1,
+          6,
+          14
+        ],
+        "look": [
+          0,
+          1.6,
+          1.5
+        ],
+        "fov": 43,
+        "frames": 12
+      },
+      "setup": [
+        {
+          "op": "player",
+          "id": "Pearl",
+          "pos": [
+            -3.6,
+            0,
+            3.65
+          ],
+          "yaw": 180
+        },
+        {
+          "op": "player",
+          "id": "Diver",
+          "pos": [
+            3.6,
+            0,
+            3.65
+          ],
+          "yaw": 180
+        },
+        {
+          "op": "step",
+          "ticks": 62
+        },
+        {
+          "op": "spawn",
+          "id": "west",
+          "type": "entitystudio:crystal_crab",
+          "ai": false,
+          "pos": [
+            -3.6,
+            0,
+            0
+          ]
+        },
+        {
+          "op": "spawn",
+          "id": "east",
+          "type": "entitystudio:crystal_crab",
+          "ai": false,
+          "pos": [
+            3.6,
+            0,
+            0
+          ]
+        },
+        {
+          "op": "step",
+          "ticks": 3
+        }
+      ],
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "west",
+          "action": "cast",
+          "target": "Pearl",
+          "clip": "tidal_crush"
+        },
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "east",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "at": 17,
+          "op": "remove",
+          "id": "west"
+        }
+      ],
+      "frames": [
+        0,
+        8,
+        16,
+        18,
+        23,
+        24,
+        25,
+        28,
+        40,
+        50,
+        54
+      ],
+      "expect": [
+        {
+          "event": "warning",
+          "at": 16,
+          "count": 2
+        },
+        {
+          "event": "skill.cancel",
+          "actor": "west",
+          "at": 17,
+          "where": {
+            "reason": "removed",
+            "cast": 1
+          },
+          "count": 1
+        },
+        {
+          "event": "settled",
+          "actor": "west",
+          "count": 0
+        },
+        {
+          "event": "settled",
+          "actor": "east",
+          "count": 1
+        },
+        {
+          "event": "timeline",
+          "actor": "west",
+          "where": {
+            "cue.id": "fx_impact"
+          },
+          "count": 0
+        },
+        {
+          "event": "timeline",
+          "actor": "east",
+          "where": {
+            "cue.id": "fx_impact"
+          },
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "at": 24,
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "count": 1
+        },
+        {
+          "path": "final.Pearl.hp",
+          "eq": 20
+        },
+        {
+          "path": "final.Diver.hp",
+          "eq": 12
+        },
+        {
+          "sync": "west",
+          "ticks": [
+            0,
+            8,
+            16
+          ]
+        },
+        {
+          "sync": "east",
+          "ticks": [
+            0,
+            8,
+            16,
+            18,
+            23,
+            24,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BT-D",
+      "title": "双人祭坛 · 原位置",
+      "setup": [
+        "original"
+      ],
+      "ticks": 8,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "act",
+          "id": "Diver",
+          "action": "interact",
+          "pos": "$result.stage.markers.offering.at",
+          "as": "DiverUsed"
+        },
+        {
+          "at": 0,
+          "op": "act",
+          "id": "Pearl",
+          "action": "interact",
+          "pos": "$result.stage.markers.offering.at",
+          "as": "PearlUsed"
+        },
+        {
+          "at": 1,
+          "op": "list",
+          "type": "$result.stage.markers.guardian.data.entity",
+          "as": "one"
+        },
+        {
+          "at": 1,
+          "op": "attach",
+          "id": "crab",
+          "uuid": "$result.one.entities.0.uuid"
+        }
+      ],
+      "expect": [
+        {
+          "event": "altar",
+          "at": 0,
+          "count": 1
+        },
+        {
+          "path": "result.one.count",
+          "eq": 1
+        },
+        {
+          "path": "result.DiverUsed.count",
+          "eq": 0
+        },
+        {
+          "path": "result.PearlUsed.count",
+          "eq": 1
+        },
+        {
+          "path": "final.crab.type",
+          "eq": "$result.stage.markers.guardian.data.entity"
+        },
+        {
+          "path": "final.crab.state.stage",
+          "eq": 1,
+          "note": "祭坛守卫进入首阶段"
+        },
+        {
+          "path": "final.crab.alive",
+          "eq": true
+        },
+        {
+          "path": "result.stage.markers.guardian.at",
+          "eq": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "path": "result.stage.markers.offering.at",
+          "eq": {
+            "$point": "$result.stage.markers.guardian.at",
+            "offset": [
+              0,
+              -1,
+              0
+            ]
+          }
+        },
+        {
+          "path": "result.stage.resolved.guardian.feet",
+          "eq": [
+            0.5,
+            208,
+            0.5
+          ]
+        },
+        {
+          "path": "result.stage.markers.guardian.world",
+          "eq": [
+            3,
+            1,
+            3
+          ]
+        },
+        {
+          "path": "result.one.entities.0.pos",
+          "eq": "$result.stage.markers.guardian.at"
+        }
+      ],
+      "frames": [
+        3,
+        8
+      ],
+      "camera": {
+        "pos": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            -6.6,
+            6.8,
+            9.1
+          ]
+        },
+        "look": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            0.3,
+            1,
+            1.1
+          ]
+        },
+        "fov": 39,
+        "frames": 10,
+        "boxes": false
+      }
+    },
+    {
+      "id": "BT-D-MOVED",
+      "title": "双人祭坛 · 平移后",
+      "setup": [
+        "moved"
+      ],
+      "ticks": 8,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "act",
+          "id": "Diver",
+          "action": "interact",
+          "pos": "$result.stage.markers.offering.at",
+          "as": "DiverUsed"
+        },
+        {
+          "at": 0,
+          "op": "act",
+          "id": "Pearl",
+          "action": "interact",
+          "pos": "$result.stage.markers.offering.at",
+          "as": "PearlUsed"
+        },
+        {
+          "at": 1,
+          "op": "list",
+          "type": "$result.stage.markers.guardian.data.entity",
+          "as": "one"
+        },
+        {
+          "at": 1,
+          "op": "attach",
+          "id": "crab",
+          "uuid": "$result.one.entities.0.uuid"
+        }
+      ],
+      "expect": [
+        {
+          "event": "altar",
+          "at": 0,
+          "count": 1
+        },
+        {
+          "path": "result.one.count",
+          "eq": 1
+        },
+        {
+          "path": "result.DiverUsed.count",
+          "eq": 0
+        },
+        {
+          "path": "result.PearlUsed.count",
+          "eq": 1
+        },
+        {
+          "path": "final.crab.type",
+          "eq": "$result.stage.markers.guardian.data.entity"
+        },
+        {
+          "path": "final.crab.state.stage",
+          "eq": 1,
+          "note": "祭坛守卫进入首阶段"
+        },
+        {
+          "path": "final.crab.alive",
+          "eq": true
+        },
+        {
+          "path": "result.stage.markers.guardian.at",
+          "eq": [
+            6,
+            0,
+            -5
+          ]
+        },
+        {
+          "path": "result.stage.markers.offering.at",
+          "eq": {
+            "$point": "$result.stage.markers.guardian.at",
+            "offset": [
+              0,
+              -1,
+              0
+            ]
+          }
+        },
+        {
+          "path": "result.stage.resolved.guardian.feet",
+          "eq": [
+            6.5,
+            208,
+            -4.5
+          ]
+        },
+        {
+          "path": "result.stage.markers.guardian.world",
+          "eq": [
+            3,
+            1,
+            3
+          ]
+        },
+        {
+          "path": "result.one.entities.0.pos",
+          "eq": "$result.stage.markers.guardian.at"
+        }
+      ],
+      "frames": [
+        3,
+        8
+      ],
+      "camera": {
+        "pos": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            -6.6,
+            6.8,
+            9.1
+          ]
+        },
+        "look": {
+          "$point": "$result.stage.markers.guardian.at",
+          "offset": [
+            0.3,
+            1,
+            1.1
+          ]
+        },
+        "fov": 39,
+        "frames": 10,
+        "boxes": false
+      }
+    },
+    {
+      "id": "BT-TIDE-02",
+      "title": "站在旧圆内、挥钳路径外",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 52,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "op": "move",
+          "at": 18,
+          "id": "Diver",
+          "pos": [
+            0.9,
+            0,
+            3.65
+          ]
+        }
+      ],
+      "frames": [
+        0,
+        8,
+        16,
+        23,
+        24,
+        28,
+        40,
+        52
+      ],
+      "expect": [
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "count": 0
+        },
+        {
+          "path": "frames.23.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "path": "frames.24.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "event": "hit.check",
+          "actor": "crab",
+          "at": 24,
+          "where": {
+            "result": "outside"
+          },
+          "count": 1
+        },
+        {
+          "event": "skill.knockback",
+          "actor": "crab",
+          "at": 28,
+          "where": {
+            "count": 0
+          },
+          "count": 1
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            23,
+            24
+          ]
+        }
+      ],
+      "presentation": {
+        "fullCast": true,
+        "timing": "frozen",
+        "serverToleranceTicks": 0,
+        "positionToleranceBlocks": 0.002,
+        "requireStop": true,
+        "captureLimit": 32
+      }
+    },
+    {
+      "id": "BT-TIDE-03",
+      "title": "只命中扫掠中段，避开最终钳尖",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 52,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "op": "move",
+          "at": 18,
+          "id": "Diver",
+          "pos": [
+            -1.5,
+            0,
+            3.65
+          ]
+        }
+      ],
+      "frames": [
+        0,
+        8,
+        16,
+        23,
+        24,
+        28,
+        40,
+        52
+      ],
+      "expect": [
+        {
+          "event": "damage",
+          "actor": "Diver",
+          "count": 1
+        },
+        {
+          "path": "frames.23.server.Diver.hp",
+          "eq": 20
+        },
+        {
+          "path": "frames.24.server.Diver.hp",
+          "eq": 12
+        },
+        {
+          "event": "hit.check",
+          "actor": "crab",
+          "at": 24,
+          "where": {
+            "result": "hit"
+          },
+          "count": 1
+        },
+        {
+          "event": "skill.knockback",
+          "actor": "crab",
+          "at": 28,
+          "where": {
+            "count": 1
+          },
+          "count": 1
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            23,
+            24
+          ]
+        }
+      ],
+      "presentation": {
+        "fullCast": true,
+        "timing": "frozen",
+        "serverToleranceTicks": 0,
+        "positionToleranceBlocks": 0.002,
+        "requireStop": true,
+        "captureLimit": 32
+      }
+    },
+    {
+      "id": "BT-TIDE-04",
+      "title": "第 8 刻重新瞄准，随后锁定落点",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 52,
+      "timeline": [
+        {
+          "at": 0,
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "id": "crab",
+          "action": "cast",
+          "target": "Diver",
+          "clip": "tidal_crush"
+        },
+        {
+          "op": "move",
+          "at": 4,
+          "id": "Diver",
+          "pos": [
+            3.65,
+            0,
+            0
+          ]
+        },
+        {
+          "op": "move",
+          "at": 12,
+          "id": "Diver",
+          "pos": [
+            0,
+            0,
+            3.65
+          ]
+        }
+      ],
+      "frames": [
+        0,
+        7,
+        8,
+        16,
+        23,
+        24,
+        28,
+        40,
+        52
+      ],
+      "expect": [
+        {
+          "event": "skill.lock",
+          "actor": "crab",
+          "at": 8,
+          "count": 1
+        },
+        {
+          "path": "frames.7.server.crab.state.heading",
+          "near": [
+            0,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.8.server.crab.state.heading",
+          "near": [
+            -90,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.24.server.crab.state.heading",
+          "near": [
+            -90,
+            0.001
+          ]
+        },
+        {
+          "path": "frames.16.server.crab.state.center",
+          "eq": "$frames.8.server.crab.state.center"
+        },
+        {
+          "path": "final.Diver.hp",
+          "eq": 20
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            7,
+            8,
+            16,
+            24
+          ]
+        }
+      ],
+      "presentation": {
+        "fullCast": true,
+        "timing": "frozen",
+        "serverToleranceTicks": 0,
+        "positionToleranceBlocks": 0.002,
+        "requireStop": true,
+        "captureLimit": 32
+      }
+    },
+    {
+      "id": "BT-TIDE-05",
+      "title": "非战斗动作单次播放 · 无伤害与冷却",
+      "setup": [
+        "duel"
+      ],
+      "ticks": 20,
+      "timeline": [
+        {
+          "op": "plugin",
+          "plugin": "entitystudio",
+          "action": "play",
+          "clip": "walk",
+          "id": "crab",
+          "at": 0
+        }
+      ],
+      "frames": [
+        0,
+        10,
+        20
+      ],
+      "expect": [
+        {
+          "event": "animation.start",
+          "at": 0,
+          "actor": "crab",
+          "count": 1
+        },
+        {
+          "path": "frames.10.server.crab.state.phase",
+          "eq": "playback"
+        },
+        {
+          "event": "animation.end",
+          "at": 20,
+          "actor": "crab",
+          "count": 1
+        },
+        {
+          "event": "damage",
+          "count": 0
+        },
+        {
+          "event": "warning",
+          "count": 0
+        },
+        {
+          "path": "final.crab.state.phase",
+          "eq": "idle"
+        },
+        {
+          "path": "final.crab.state.cooldown",
+          "eq": 0
+        },
+        {
+          "sync": "crab",
+          "ticks": [
+            0,
+            10
+          ]
+        }
+      ],
+      "presentation": {
+        "expectNoAttack": true
+      }
+    }
+  ]
+}
