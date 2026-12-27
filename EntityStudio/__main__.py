@@ -9,7 +9,7 @@ if (sibling / "gamebridge/workspace.py").is_file():
     from gamebridge.workspace import launch
 
     raise SystemExit(launch("entitystudio"))
+else:
+    from entitystudio.cli import main
 
-from entitystudio.cli import main
-
-raise SystemExit(main())
+    raise SystemExit(main())

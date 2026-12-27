@@ -31,7 +31,7 @@ def extract(data, bone, *, single=False, boxes=None):
                     "Choose unique cube indices",
                 )
                 require(
-                    all(type(i) == int and 0 <= i < len(entry["boxes"]) for i in boxes),
+                    all(type(i) is int and 0 <= i < len(entry["boxes"]) for i in boxes),
                     "Unknown cube index",
                 )
                 entry["boxes"] = [entry["boxes"][i] for i in boxes]

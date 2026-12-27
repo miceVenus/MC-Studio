@@ -9,9 +9,11 @@ import sys
 import uuid
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HERE.parent / "GameBridge"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "GameBridge"))
+
 from gamebridge.client import Bridge, BridgeError, write
+
+HERE = Path(__file__).resolve().parents[1]
 
 
 def verify(b, out):

@@ -127,7 +127,7 @@ def validate_bindings(data, bones):
             number(v["angle"], 0.1, 360, name + ".angle")
         if "useAttackRadius" in v:
             require(
-                "radius" in v and type(v["useAttackRadius"]) == bool,
+                "radius" in v and type(v["useAttackRadius"]) is bool,
                 "useAttackRadius requires a radius",
             )
         if v.keys() & {"clip", "start", "end"}:

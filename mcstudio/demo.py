@@ -7,7 +7,6 @@ def combat(root, out):
     from battlestudio.spec import expand
     from entitystudio.handoff import export
     from entitystudio.workspace import source
-
     from studio_common.cli import dispatch
     from studio_common.project import read, save
     from VFXStudio import Project
@@ -71,9 +70,8 @@ def combat(root, out):
 
 
 def arena(root, out):
-    from blockstudio.web import web_export
-
     from blockstudio import Catalog, Scene
+    from blockstudio.web import web_export
     from studio_common.project import save
     from VFXStudio import paths
     from WorldStudio import Project
@@ -135,9 +133,8 @@ def arena(root, out):
 
 
 def experiment(root):
-    from gamebridge.cli import run as bridge
-
     from battlestudio import dungeon
+    from gamebridge.cli import run as bridge
 
     path = root / "GameBridge/examples/expedition.yaml"
     plan = dungeon.check(dungeon.load(path))

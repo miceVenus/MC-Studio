@@ -7,12 +7,15 @@ import json
 import sys
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(BASE), str(BASE.parent / "BlockStudio")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "BlockStudio"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from blockstudio.nbt import decode
 from gamebridge.client import Bridge, BridgeError, read, write
 from gamebridge.layout import read_layout, step
 from gamebridge.placements import add
+
+BASE = Path(__file__).resolve().parents[1]
 
 
 def capture(b, origin, size):

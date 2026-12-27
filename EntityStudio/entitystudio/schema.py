@@ -112,7 +112,7 @@ def validate(data):
     keys(ai, "temper wander look", "behavior")
     require(ai["temper"] in ("passive", "retaliate", "hostile"), "Invalid temperament")
     require(
-        type(ai["wander"]) == bool and type(ai["look"]) == bool, "Expected AI switches"
+        type(ai["wander"]) is bool and type(ai["look"]) is bool, "Expected AI switches"
     )
     a = data["attack"]
     keys(
@@ -130,7 +130,7 @@ def validate(data):
         ("knockback", 0, 4),
     ):
         number(a[k], lo, hi, "attack." + k, integer=k in ("hit", "cooldown"))
-    require(type(a["lineOfSight"]) == bool, "lineOfSight must be boolean")
+    require(type(a["lineOfSight"]) is bool, "lineOfSight must be boolean")
     if (boss := data.get("boss")) is not None:
         keys(boss, "activation threshold rage", "boss")
         require(
@@ -269,7 +269,7 @@ def validate(data):
         )
         number(c["length"], 2, 1200, n + ".length", integer=True)
         require(
-            type(c["loop"]) == bool and isinstance(c["tracks"], dict) and c["tracks"],
+            type(c["loop"]) is bool and isinstance(c["tracks"], dict) and c["tracks"],
             "Invalid clip " + n,
         )
         if "drivers" in c:

@@ -9,12 +9,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import VFXStudio as FX
 import WorldStudio as WS
 from studio_common import mcp
 from studio_common.cli import dispatch
-from studio_common.project import StudioError, loads, read
+from studio_common.project import StudioError, loads, read, staged_directory
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -165,6 +166,64 @@ class Agent(unittest.TestCase):
         self.assertEqual(read(out / "source.vfx.json"), copydoc)
         with self.assertRaises(FileExistsError):
             doc.build(out)
+
+    def test_build_can_retry_after_preview_failure(self):
+        project = FX.Project.example()
+        out = self.root / "exports" / "effect"
+        with patch("studio_common.project.inline_html", side_effect=OSError("preview failed")):
+            with self.assertRaisesRegex(OSError, "preview failed"):
+                project.build(out)
+        self.assertEqual(list(out.parent.iterdir()), [])
+        result = project.build(out)
+        self.assertEqual(result["directory"], str(out))
+        self.assertEqual(read(out / "manifest.json")["revision"], project.revision)
+
+    def test_export_preserves_directory_created_during_build(self):
+        out = self.root / "taken"
+        with self.assertRaises(FileExistsError):
+            with staged_directory(out) as folder:
+                (folder / "partial").touch()
+                self.assertFalse(out.exists())
+                out.mkdir()
+        self.assertEqual(list(self.root.iterdir()), [out])
+        self.assertEqual(list(out.iterdir()), [])
+
+    def test_rpc_recovers_after_bad_input(self):
+        data = (
+            b"\xff\n"
+            b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
+            b'{"jsonrpc":"2.0","id":1,"method":"initialize"}\n'
+            b'{"jsonrpc":"2.0","id":2,"method":"ping","params":[]}\n'
+            b'{"jsonrpc":"2.0","id":3,"method":"ping"}\n'
+        )
+        for studio in ("VFXStudio", "WorldStudio", "mcstudio"):
+            with self.subTest(studio=studio):
+                cmd = [sys.executable, "-B", "-m", studio, "mcp", "--root", str(self.root)]
+                if studio == "mcstudio":
+                    cmd.extend(["--modules", "vfx", "world"])
+                proc = subprocess.run(cmd, cwd=ROOT, input=data, capture_output=True, check=True, timeout=20)
+                bad, init, params, ping = map(json.loads, proc.stdout.splitlines())
+                self.assertIsNone(bad["id"])
+                self.assertEqual(bad["error"]["code"], -32700)
+                self.assertEqual(init["result"]["serverInfo"]["name"], studio.lower())
+                self.assertEqual(params["error"]["code"], -32602)
+                self.assertEqual(ping, {"jsonrpc": "2.0", "id": 3, "result": {}})
+
+    def test_rpc_discards_one_oversized_line(self):
+        # Below the character limit but above the byte limit, with another full request after it.
+        label = "蟹" * (8 * 1024 * 1024 // 3)
+        oversized = json.dumps({"jsonrpc": "2.0", "method": "ping", "id": label}, ensure_ascii=False)
+        proc = subprocess.run(
+            [sys.executable, "-B", "-m", "WorldStudio", "mcp", "--root", str(self.root)],
+            cwd=ROOT,
+            input=oversized.encode() + b'\n{"jsonrpc":"2.0","id":4,"method":"ping"}\n',
+            capture_output=True,
+            check=True,
+            timeout=20,
+        )
+        error, ping = map(json.loads, proc.stdout.splitlines())
+        self.assertEqual(error["error"]["code"], -32700)
+        self.assertEqual(ping, {"jsonrpc": "2.0", "id": 4, "result": {}})
 
     def test_rpc_roundtrip(self):
         for studio, prefix in [("VFXStudio", "vfx"), ("WorldStudio", "world")]:

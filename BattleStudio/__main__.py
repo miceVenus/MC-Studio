@@ -9,7 +9,7 @@ if (sibling / "gamebridge/workspace.py").is_file():
     from gamebridge.workspace import launch
 
     raise SystemExit(launch("battlestudio"))
+else:
+    from battlestudio.cli import main
 
-from battlestudio.cli import main
-
-raise SystemExit(main())
+    raise SystemExit(main())

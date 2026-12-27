@@ -19,9 +19,8 @@ def register(commands):
 
 def run(args):
     runner.toolkit()
-    from gamebridge.client import Bridge, alive, write
-
     from gamebridge import snapshots
+    from gamebridge.client import Bridge, alive, write
 
     if not 1 <= args.repeat <= 50 or len(args.plans) * args.repeat > 100:
         raise ValueError("Use 1..100 total trials, up to 50 repeats")

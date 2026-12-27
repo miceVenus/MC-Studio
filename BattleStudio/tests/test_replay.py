@@ -8,9 +8,11 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from battlestudio import audit, replay, runner, spec
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class Archive(unittest.TestCase):

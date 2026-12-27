@@ -14,6 +14,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from .atomic import publish_atomic
+
 HERE = Path(__file__).resolve().parent
 ROOTS = {"vfx": HERE.parent / "VFXStudio", "world": HERE.parent / "WorldStudio"}
 MB = 1_048_576
@@ -75,6 +77,20 @@ def fresh(path, data):
 
 def save(path, doc):
     fresh(path, readable(doc))
+
+
+@contextmanager
+def staged_directory(output):
+    """Publish a new directory only after all writes and checks succeed."""
+    target = Path(output).absolute()
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        staged = Path(temp) / "output"
+        staged.mkdir()
+        yield staged
+        publish_atomic(staged, target, replace=False)
 
 
 def run_js(studio, action, source, options=None, *, reference=None, timeout=135):
@@ -238,7 +254,7 @@ def replace_versioned(path, previous, doc):
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
             tmp.write(readable(doc))
         try:
-            os.replace(tmp.name, path)
+            publish_atomic(tmp.name, path)
         finally:
             Path(tmp.name).unlink(missing_ok=True)
 
@@ -348,22 +364,21 @@ class Project:
     def build(self, directory):
         check = self.validate()
         report = self.analyze()
-        folder = Path(directory)
-        folder.mkdir(exist_ok=False, parents=True)
-        kind = self.doc.get("format", "").split("/")[0]
-        artifact = folder / ("source." + kind + ".json")
-        save(artifact, self.doc)
-        fresh(folder / "preview.html", inline_html(self.studio, self.doc))
-        save(folder / "analysis.json", report)
-        manifest = {
-            "studio": self.studio,
-            "format": self.doc["format"],
-            "revision": self.revision,
-            "checks": check,
-            "files": {p.name: sha(p.read_bytes()) for p in sorted(folder.iterdir())},
-        }
-        save(folder / "manifest.json", manifest)
-        return {"directory": str(folder.absolute()), **manifest}
+        target = Path(directory).absolute()
+        with staged_directory(target) as folder:
+            kind = self.doc["format"].split("/")[0]
+            save(folder / f"source.{kind}.json", self.doc)
+            fresh(folder / "preview.html", inline_html(self.studio, self.doc))
+            save(folder / "analysis.json", report)
+            manifest = {
+                "studio": self.studio,
+                "format": self.doc["format"],
+                "revision": self.revision,
+                "checks": check,
+                "files": {p.name: sha(p.read_bytes()) for p in sorted(folder.iterdir())},
+            }
+            save(folder / "manifest.json", manifest)
+        return {"directory": str(target), **manifest}
 
     def render(self, output, *, reference=None, **kwargs):
         self.validate()

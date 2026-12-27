@@ -9,8 +9,8 @@ import argparse
 import math as m
 from pathlib import Path
 
-from blockstudio import Scene,Group
-from blockstudio.common import dumps,save
+from blockstudio import Group, Scene
+from blockstudio.common import dumps, save
 
 ORIGIN=(-96,0,-96)
 SIZE=(192,256,192)
@@ -278,6 +278,21 @@ def black_court():
     s.append("group",name="basin",nodes=pool.nodes)
     return s
 
+def petal_rails(angle):
+    # The eastern blossom opens toward the bridge.
+    sine, cosine = m.sin(angle), m.cos(angle)
+
+    def side(r, t, h):
+        z = r * cosine - t * sine
+        y = r * sine + t * cosine
+        return [6 - h, y * .83 + 7, z]
+
+    return [
+        [side(1, w * .2, 0), side(9, w * 5, 1 + w * w), side(14, w * 5, 4 + w * w), side(17, w * .2, 7)]
+        for w in (-1, 0, 1)
+    ]
+
+
 def wings():
     s=scene("wings")
     for sign,label,flower in ((-1,"daysee",SUN),(1,"blue_throat",SKY)):
@@ -312,14 +327,7 @@ def wings():
             g.marker("daysee","monster",(0,3,0),facing="east",encounter="west")
         else:
             for i in range(10):
-                a=(i+.5)*TAU/10
-                def side(r,t,h):
-                    z=r*m.cos(a)-t*m.sin(a)
-                    y=r*m.sin(a)+t*m.cos(a)
-                    return [6-h,y*.83+7,z]
-                # The eastern blossom opens toward the bridge.
-                rails=[[side(1,w*.2,0),side(9,w*5,1+w*w),side(14,w*5,4+w*w),side(17,w*.2,7)]
-                       for w in (-1,0,1)]
+                rails = petal_rails((i + .5) * TAU / 10)
                 blade=g.group(f"blue_{i:02}")
                 blade.loft(rails,flower if i%2 else ICE,thickness=[1,3,1])
                 blade.curve(rails[1],AQUA,kind="bezier",radius=.45)

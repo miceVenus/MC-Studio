@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Drive and observe isolated Minecraft Java and NeoForge test sessions."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "gamebridge/_standalone/LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2,<7","Pillow>=10"]
 
@@ -16,4 +16,5 @@ dependencies = ["PyYAML>=6.0.2,<7","Pillow>=10"]
 gamebridge = "gamebridge.cli:main"
 
 [tool.setuptools]
-packages = ["gamebridge"]
+packages = ["gamebridge", "gamebridge._standalone"]
+include-package-data = false

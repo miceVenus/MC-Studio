@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
+from ._shared import atomic
 from .operations import check_fields
 
 
@@ -33,24 +34,18 @@ def read(path: Path):
 
 
 def publish_atomic(src, dest, *, replace=True):
-    """Windows may briefly lock a freshly closed artifact. Never fall back to a partial copy."""
-    operation = os.replace if replace else os.rename
-    for delay in (0.025, 0.05, 0.1, 0.2, 0.4, 0.8, None):
-        try:
-            operation(src, dest)
-            return
-        except PermissionError as exc:
-            if delay is None or getattr(exc, "winerror", None) not in (5, 32, 33):
-                raise
-            time.sleep(delay)
+    atomic.publish_atomic(src, dest, replace=replace)
 
 
 def write(path: Path, data):
     tmp = path.with_name(f".{uuid.uuid4().hex}.tmp")
-    tmp.write_text(
-        json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), "utf-8"
-    )
-    publish_atomic(tmp, path)
+    try:
+        tmp.write_text(
+            json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), "utf-8"
+        )
+        publish_atomic(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def pointer(name):

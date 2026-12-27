@@ -3,12 +3,11 @@ import hashlib
 import math
 import unittest
 
+from entitystudio import gecko, imports, java_motion, molang
 from entitystudio.motion import Motion, bake, compile_graph
 from entitystudio.pose import matrices, sample_deltas
 from entitystudio.schema import encode, validate
 from entitystudio.workspace import starter
-
-from entitystudio import gecko, imports, java_motion, molang
 
 
 def animation(rotation):

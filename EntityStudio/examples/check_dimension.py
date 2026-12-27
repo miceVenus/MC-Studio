@@ -10,8 +10,9 @@ import uuid
 import zlib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(HERE.parent / "GameBridge"), str(HERE.parent / "BlockStudio")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "BlockStudio"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "GameBridge"))
+
 from blockstudio.nbt import decode
 from gamebridge.client import Bridge, write
 

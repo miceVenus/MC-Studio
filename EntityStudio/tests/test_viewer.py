@@ -9,13 +9,13 @@ import sys
 import unittest
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from entitystudio import feedback, geometry
 from entitystudio.compiler import contract
 from entitystudio.schema import read
 
-from entitystudio import feedback, geometry
+BASE = Path(__file__).resolve().parents[1]
 
 
 @unittest.skipUnless(os.getenv("STUDIO_TEST_BROWSER"), "Enable the installed headless browser")

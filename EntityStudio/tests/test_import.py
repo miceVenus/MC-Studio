@@ -11,9 +11,9 @@ from pathlib import Path
 
 from PIL import Image
 
-BASE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from entitystudio import assets, gecko, imports, java_model
 from entitystudio.atlas import faces
 from entitystudio.compiler import compile_one, png
 from entitystudio.geometry import sample
@@ -28,7 +28,7 @@ from examples.resource_roundtrip import (
     write_bundle,
 )
 
-from entitystudio import assets, gecko, imports, java_model
+BASE = Path(__file__).resolve().parents[1]
 
 
 class Compatibility(unittest.TestCase):
@@ -36,6 +36,13 @@ class Compatibility(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
+
+    def test_gecko_loop_modes(self):
+        for mode, expected in ((True, True), (1, True), (False, False), ("hold_on_last_frame", False)):
+            with self.subTest(mode=mode):
+                source = json.dumps({"animations": {"idle": {"loop": mode}}})
+                clips, _, _ = gecko.animations(source, {"body": "body"}, {}, [])
+                self.assertIs(clips["idle"]["loop"], expected)
 
     def test_gecko_animation_roundtrip(self):
         data = read(BASE / "entities/crystal_crab.json")

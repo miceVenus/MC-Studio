@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import tempfile
 from pathlib import Path
 
 from studio_common.exchange import (
@@ -16,7 +15,7 @@ from studio_common.exchange import (
     signed_seed,
     verify_inputs,
 )
-from studio_common.project import StudioError, encode, fresh, read, revision, save
+from studio_common.project import StudioError, encode, fresh, read, revision, save, staged_directory
 
 from . import Project
 
@@ -56,15 +55,9 @@ def split(grid, tile):
 
 def export(source, output, tile=8):
     grid = checked_document(source, "studio-grid/1")
-    output = Path(output).resolve()
-    if output.exists():
-        raise FileExistsError(output)
     if type(tile) is not int:
         raise StudioError("Partition size must be an integer")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
-        staged = Path(temp) / "tiles"
-        staged.mkdir()
+    with staged_directory(output) as staged:
         deps = []
         for i, part in enumerate(split(grid, tile)):
             f = staged / f"tile-{i:04d}.json"
@@ -87,7 +80,6 @@ def export(source, output, tile=8):
         save(staged / "index.json", manifest)
         result = join(staged)
         expect(source, "roundTrip", revision(result), revision(grid))
-        staged.rename(output)
     return manifest
 
 

@@ -9,71 +9,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from ._shared import java_names
 from .compiler import compile_one, home, publish_atomic
 from .motion import compile_graph
 from .schema import encode, require
 
-RESERVED = {
-    "abstract",
-    "assert",
-    "boolean",
-    "break",
-    "byte",
-    "case",
-    "catch",
-    "char",
-    "class",
-    "const",
-    "continue",
-    "default",
-    "do",
-    "double",
-    "else",
-    "enum",
-    "extends",
-    "final",
-    "finally",
-    "float",
-    "for",
-    "goto",
-    "if",
-    "implements",
-    "import",
-    "instanceof",
-    "int",
-    "interface",
-    "long",
-    "native",
-    "new",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "return",
-    "short",
-    "static",
-    "strictfp",
-    "super",
-    "switch",
-    "synchronized",
-    "this",
-    "throw",
-    "throws",
-    "transient",
-    "try",
-    "void",
-    "volatile",
-    "while",
-    "true",
-    "false",
-    "null",
-    "_",
-    "record",
-    "var",
-    "yield",
-    "sealed",
-    "permits",
-}
+RESERVED = java_names.RESERVED | {"record", "var", "yield", "sealed", "permits"}
 REGISTER = """@SubscribeEvent(priority=EventPriority.LOWEST)
     @SuppressWarnings("unchecked")
     public static void register(EntityRenderersEvent.RegisterRenderers event) {
@@ -98,11 +39,7 @@ def validate_ids(namespace, package, mode, target):
         "Expected a new NeoForge mod ID",
     )
     require(
-        all(
-            re.fullmatch("[a-zA-Z_][a-zA-Z0-9_]*", part) and part not in RESERVED
-            for part in package.split(".")
-        )
-        and not package.startswith("java."),
+        java_names.valid_package(package, reserved=RESERVED) and not package.startswith("java."),
         "Invalid Java package",
     )
     require(mode in ("standalone", "replace", "embedded"), "Unknown export mode")
@@ -122,9 +59,12 @@ def template(name):
 
 
 def runtime_dir():
-    package_root = Path(__file__).resolve().parents[1]
-    packaged = package_root / "mcstudio/_assets/EntityStudio/runtime"
-    return packaged if packaged.is_dir() else package_root / "runtime"
+    package = Path(__file__).resolve().parent
+    standalone = package / "_assets/runtime"
+    if standalone.is_dir():
+        return standalone
+    bundled = package.parent / "mcstudio/_assets/EntityStudio/runtime"
+    return bundled if bundled.is_dir() else package.parent / "runtime"
 
 
 def render_sources(root, package, namespace, key, mode, target, motion):

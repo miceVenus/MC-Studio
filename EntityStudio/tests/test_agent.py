@@ -10,8 +10,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "GameBridge"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from entitystudio import workspace
+from examples.resource_roundtrip import fixture, write_bundle
+
 BASE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(BASE), str(BASE.parent / "GameBridge")]
 
 try:
     from gamebridge.mcp import TOOLS, Server
@@ -21,10 +26,6 @@ except ModuleNotFoundError as exc:
     raise unittest.SkipTest(
         "Install the GameBridge sibling checkout for MCP integration tests"
     ) from exc
-
-from examples.resource_roundtrip import fixture, write_bundle
-
-from entitystudio import workspace
 
 
 class Agent(unittest.TestCase):

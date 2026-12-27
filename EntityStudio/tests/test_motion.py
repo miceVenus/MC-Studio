@@ -12,9 +12,9 @@ import unittest
 import zipfile
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from entitystudio import edits, parts
 from entitystudio.author import document
 from entitystudio.compiler import compile_one, contract
 from entitystudio.geometry import contains, sample, trail
@@ -23,7 +23,7 @@ from entitystudio.schema import read, revision, validate
 from entitystudio.timeline import COMBAT, schedule
 from entitystudio.workspace import starter
 
-from entitystudio import edits, parts
+BASE = Path(__file__).resolve().parents[1]
 
 
 class Motion(unittest.TestCase):

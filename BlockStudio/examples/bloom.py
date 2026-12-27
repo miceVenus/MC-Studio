@@ -161,7 +161,7 @@ def growth(s, heights):
         roots.curve(path,"$root",radius=[2.4,1.65,1.3,.7])
         roots.curve([(x,y+1.05,z) for x,y,z in path],MOSS,radius=.42)
     # Long tendrils shed small hanging lights.
-    for i,(x,y,z) in enumerate(((16,26,22),(37,25,26),(35,25,16),(21,24,16))):
+    for x, y, z in ((16, 26, 22), (37, 25, 26), (35, 25, 16), (21, 24, 16)):
         path=[(27,26,22),(x,y,z),(x+1,y-4,z+1),(x-1,y-7,z+2)]
         plant.curve(path,LEAF,radius=[1.15,.8,.6,.15])
         plant.block((x-1,y-8,z+2),SEA)
@@ -175,9 +175,11 @@ def growth(s, heights):
     rng=Random(132)
     for i in range(76):
         x,z=rng.randint(4,52),rng.randint(3,49)
-        if 18<x<39 and 15<z<51:continue
+        if 18 < x < 39 and 15 < z < 51:
+            continue
         y=heights[z][x]
-        if y<4:continue
+        if y < 4:
+            continue
         top=y+rng.choice([1,1,2,2,3])
         smaller.ellipsoid((x-1,y,z-1),(x+1,top,z+1),AZALEA if i%3 else MOSS)
         if i%5==0:

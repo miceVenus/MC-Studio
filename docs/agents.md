@@ -19,6 +19,8 @@
 
 删除 `--modules` 及后面的模块名会开放全部六个模块。服务在 `tools/list` 和 `tools/call` 两处都检查启用列表。各模块保留自己的工具名称、参数和返回内容。命令行退出码和原始输出也由对应模块定义。
 
+`mcstudio mcp` 与 VFXStudio、WorldStudio 的独立 MCP 入口共用[消息收发逻辑](../studio_common/mcp_transport.py)。每行一条 UTF-8 JSON 消息，单行上限为 8 MiB，含行结束符。遇到编码错误、JSON 解析失败或超长行时，服务返回 `-32700`，从下一行继续处理。无效请求返回 `-32600`，没有 `id` 的有效通知无需响应。
+
 | 任务 | 建议模块 | 可先调用的工具 |
 | --- | --- | --- |
 | 水晶螃蟹动作与攻击预警 | `entity vfx battle` | `entity_check`、`entity_handoff`、`vfx_link`、`battle_check` |

@@ -8,8 +8,9 @@ import sys
 from bisect import bisect_left
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT.parent / "BlockStudio")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "BlockStudio"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from blockstudio.nbt import decode
 from gamebridge.client import Bridge, read, write
 from gamebridge.grid import check_grid

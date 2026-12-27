@@ -16,14 +16,16 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-PROJECT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(PROJECT), str(PROJECT.parent / "GameBridge")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "GameBridge"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from entitystudio import gecko, imports, parts, workspace
 from entitystudio.assets import scan
 from entitystudio.compiler import compile_one, save_atomic
 from entitystudio.pose import add, bounds
 from entitystudio.schema import encode, revision
 
-from entitystudio import gecko, imports, parts, workspace
+PROJECT = Path(__file__).resolve().parents[1]
 
 MODEL = "assets/tide/geo/crab.geo.json"
 ANIM = "assets/tide/animations/crab.animation.json"
@@ -186,8 +188,9 @@ def run(root, compiled=False, render=False):
             "classVerified": compiled,
         }
         if render:
-            from entitystudio.feedback import contact
             from PIL import Image, ImageChops
+
+            from entitystudio.feedback import contact
 
             audit["comparison"] = contact(
                 second,

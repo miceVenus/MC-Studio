@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import base64
-import json
-import subprocess
-import sys
 from pathlib import Path, PureWindowsPath
 
-from . import __version__, handoff
+from . import handoff
+from . import mcp_transport as transport
 from .cli import dispatch, guide
 from .options import INT, items, number, options, validate
-from .project import MB, StudioError, encode, loads, revision
+from .project import MB, StudioError, encode, revision
 
-PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 PATH = {"type": "string", "description": "A relative path inside the opened project root"}
 OBJECT = {"type": "object"}
 BOOL = {"type": "boolean"}
@@ -197,60 +194,14 @@ def serve(project, root):
     root = root.resolve()
     if not root.is_dir():
         raise StudioError("MCP root must be an existing directory")
-    for line in sys.stdin:
-        ident = None
-        try:
-            if len(line) > 8 * MB:
-                raise StudioError("Request too large")
-            msg = loads(line)
-            if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
-                raise StudioError("Expected a JSON-RPC request")
-            if "id" not in msg:
-                continue
-            ident = msg["id"]
-            method, params = msg.get("method"), msg.get("params", {})
-            if not isinstance(params, dict):
-                raise StudioError("Expected an object")
-            if method == "initialize":
-                v = params.get("protocolVersion")
-                result = {
-                    "protocolVersion": v if v in PROTOCOLS else PROTOCOLS[0],
-                    "capabilities": {"tools": {}},
-                    "serverInfo": {"name": project.studio + "studio", "version": __version__},
-                }
-            elif method == "ping":
-                result = {}
-            elif method == "tools/list":
-                result = {"tools": tools(project.studio)}
-            elif method == "tools/call":
-                try:
-                    result = call(project, root, params["name"], params.get("arguments", {}))
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    OverflowError,
-                    OSError,
-                    RecursionError,
-                    subprocess.TimeoutExpired,
-                ) as e:
-                    result = {"isError": True, "content": [{"type": "text", "text": str(e)}]}
-            else:
-                print(
-                    encode(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": ident,
-                            "error": {"code": -32601, "message": "Method not found"},
-                        }
-                    ),
-                    flush=True,
-                )
-                continue
-            print(encode({"jsonrpc": "2.0", "id": ident, "result": result}), flush=True)
-        except (ValueError, KeyError, TypeError, RecursionError) as err:
-            code = -32700 if isinstance(err, json.JSONDecodeError) else -32602
-            print(
-                encode({"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": str(err)}}),
-                flush=True,
-            )
+    catalog = tools(project.studio)
+
+    def call_tool(req):
+        params = req.get("params", {})
+        result = call(project, root, params["name"], params.get("arguments", {}))
+        return transport.success(req["id"], result)
+
+    def receive(req):
+        return transport.respond(req, server=project.studio + "studio", tools=catalog, call_tool=call_tool)
+
+    transport.serve_stdio(receive)

@@ -9,11 +9,14 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT.parent / "BlockStudio")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "BlockStudio"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from blockstudio.nbt import encode
 from gamebridge.client import Bridge, read, write
 from gamebridge.placements import digest, marker_digest
+
+ROOT = Path(__file__).resolve().parents[1]
 
 ORIGIN = [-80, 56, -64]
 SIZE = [160, 96, 128]

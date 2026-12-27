@@ -76,26 +76,34 @@ def exercise(name,output,visible,*,after_hit=False):
         {"path":"reopened.client.entities.crab.visual.frame","eq":paused},
         {"path":"recovery.server.crab.state.cooldown","eq":46}
     ]
-    if after_hit:expectations+=[
-        {"path":"step.ticks","eq":3},
-        {"path":"impact.client.entities.crab.visual.frame","eq":28},
-        {"path":"before.server.target.hp","eq":2},
-        {"path":"recovery.server.target.hp","eq":2},
-        {"event":"impact","actor":"crab","count":0},
-        {"event":"damage","actor":"target","count":0},
-        {"event":"skill.knockback","actor":"crab","at":3,"count":1,"where":{"count":1}},
-        {"event":"skill.end","actor":"crab","count":1,"at":15}
-    ]
-    else:expectations+=[
-        {"path":"step.ticks","eq":7},
-        {"path":"impact.client.entities.crab.visual.frame","eq":16},
-        {"event":"impact","actor":"crab","at":7,"count":1},
-        {"event":"damage","actor":"target","count":1},
-        {"event":"damage","actor":"target","at":7,"where":{"source":"crab","amount":8},"count":1},
-        {"event":"skill.end","actor":"crab","count":1,"at":27}
-    ]
-    checks=[assess(test,ctx,events) for test in expectations]
-    ok=all(test["ok"] for test in checks)
+    if after_hit:
+        expectations += [
+            {"path": "step.ticks", "eq": 3},
+            {"path": "impact.client.entities.crab.visual.frame", "eq": 28},
+            {"path": "before.server.target.hp", "eq": 2},
+            {"path": "recovery.server.target.hp", "eq": 2},
+            {"event": "impact", "actor": "crab", "count": 0},
+            {"event": "damage", "actor": "target", "count": 0},
+            {"event": "skill.knockback", "actor": "crab", "at": 3, "count": 1, "where": {"count": 1}},
+            {"event": "skill.end", "actor": "crab", "count": 1, "at": 15},
+        ]
+    else:
+        expectations += [
+            {"path": "step.ticks", "eq": 7},
+            {"path": "impact.client.entities.crab.visual.frame", "eq": 16},
+            {"event": "impact", "actor": "crab", "at": 7, "count": 1},
+            {"event": "damage", "actor": "target", "count": 1},
+            {
+                "event": "damage",
+                "actor": "target",
+                "at": 7,
+                "where": {"source": "crab", "amount": 8},
+                "count": 1,
+            },
+            {"event": "skill.end", "actor": "crab", "count": 1, "at": 27},
+        ]
+    checks = [assess(test, ctx, events) for test in expectations]
+    ok = all(test["ok"] for test in checks)
     title="命中后第 25 刻存档 · 读档复核第 28 刻击退" if after_hit else "蓄力第 9 tick 存档 · 关闭进程 · 读档再推进 7 tick"
     case={"id":key,"title":title,"folder":key,
           "ok":ok,"metrics":metrics(events),"checks":checks,"frames":frames,

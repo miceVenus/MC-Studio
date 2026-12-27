@@ -50,7 +50,7 @@ def validate_mapping(rect, skins):
         require(isinstance(uv, list) and len(uv) == 6, "Expected [u,v,w,h,rotation,flipV] for " + name)
         for d in uv[:4]:
             number(d, -16384, 16384, "UV component")
-        require(uv[4] in (0, 90, 180, 270) and type(uv[5]) == bool, "Invalid face transform")
+        require(uv[4] in (0, 90, 180, 270) and type(uv[5]) is bool, "Invalid face transform")
 
 
 def resolution(mapping, skin, source):

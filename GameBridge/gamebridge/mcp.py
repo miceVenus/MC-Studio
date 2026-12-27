@@ -670,9 +670,8 @@ class Server:
             return ws.restore(key, a["expect"], a["old"])
         data = ws.source(key)
         if name == "entity_combat_view":
-            from entitystudio.compiler import home
-
             from entitystudio import combat_view
+            from entitystudio.compiler import home
 
             result = combat_view.inspect(
                 data, a.get("clip", data["attack"]["clip"]), **a.get("config", {})

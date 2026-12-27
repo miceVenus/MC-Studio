@@ -4,7 +4,11 @@
 
 ## 验证修改
 
+首次在开发环境中运行 `python -m pip install ruff==0.17.8`，使用与 CI 相同的检查版本。以下命令都从仓库根目录运行。
+
 ```sh
+python -m ruff check .
+python tools/sync_standalone.py --check
 python tools/test.py -v
 python BattleStudio/tools/sync_protocol.py --check
 python tools/check_source.py
@@ -27,6 +31,7 @@ npm test
 ## 目录约定
 
 - 业务代码放入对应的 Studio。统一入口只处理模块路由和工作区。修改 [公共层](studio_common/README.md) 后运行整套测试。CLI、MCP 和 Python 的同名动作应保持行为一致。
+- 修改 `studio_common` 下的 `atomic.py`、`jdk.py` 或 `java_names.py` 后，运行 `python tools/sync_standalone.py` 更新独立包，连同生成的 `_standalone/` 文件一起提交。
 - `examples/` 存放可读的原创输入或生成脚本。浏览器中的两份接口样例由 `python -m examples.generate work/new-demo --refresh` 重建。命令会更新仓库中的两个 `*-fixture.js` 文件，提交前核对差异。
 - 个人工程放到 `work/`，本地工具和私有配置放到 `.local/`。不要提交游戏分发包、JAR、原版素材、存档、抓取的会话、截图、用户目录和访问凭据。二进制输入用代码生成测试替身。
 - 文件格式带有版本。改变结构、坐标空间、时间单位或未知值处理时，请补充兼容性说明、最小样例和回归测试。

@@ -6,7 +6,6 @@ import argparse
 import json
 import re
 import shutil
-import tempfile
 from pathlib import Path
 
 from studio_common.exchange import (
@@ -19,7 +18,7 @@ from studio_common.exchange import (
     record,
     verify_inputs,
 )
-from studio_common.project import StudioError, read, revision, run_js, save
+from studio_common.project import StudioError, read, revision, run_js, save, staged_directory
 
 from . import Project, bridge
 
@@ -300,12 +299,7 @@ def export(folder, project_file, bundle_folder, terrain=None, receipt=None, pref
 
 def pack(structure, project, output, terrain=None, receipt=None, *, preview=True):
     """Copy only declared structure inputs and the selected terrain into a portable directory."""
-    out = Path(output).resolve()
-    if out.exists():
-        raise FileExistsError(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=out.parent) as temp:
-        folder = Path(temp) / "site"
+    with staged_directory(output) as folder:
         core = folder / "core"
         template = copy_structure(structure, core)
         data = read(project) if project else sample_project(template)
@@ -333,7 +327,6 @@ def pack(structure, project, output, terrain=None, receipt=None, *, preview=True
             from .bundle_site import build
 
             build([("site", "选址检查", folder / "placement.json")], folder / "plan.html")
-        folder.rename(out)
     return artifact["result"]["report"]
 
 

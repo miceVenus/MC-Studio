@@ -4,9 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from battlestudio.cli import run
-
 from battlestudio import dungeon
+from battlestudio.cli import run
 
 
 class Dungeon(unittest.TestCase):

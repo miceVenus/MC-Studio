@@ -22,6 +22,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Lint Python sources
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          python -m pip install ruff==0.17.8
+          python -m ruff check .
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -29,9 +34,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Check the Git tree and shared experiment protocol
+      - name: Check the Git tree and standalone copies
         run: |
           python tools/check_source.py
+          python tools/sync_standalone.py --check
           python BattleStudio/tools/sync_protocol.py --check
       - name: Build and install the six modules
         shell: bash
@@ -55,6 +61,35 @@ jobs:
           test -s player/LICENSE
           test -s bloom.html
           test -s sky.html
+
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        studio: [EntityStudio, GameBridge]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install one Studio and run it outside the checkout
+        run: |
+          python -m pip install "./${{ matrix.studio }}"
+          cd "$RUNNER_TEMP"
+          python -c "import importlib.util; assert importlib.util.find_spec('studio_common') is None"
+          if [ "${{ matrix.studio }}" = EntityStudio ]; then
+            export ENTITYSTUDIO_HOME="$GITHUB_WORKSPACE/EntityStudio"
+            entitystudio validate crystal_crab --strict
+            entitystudio export-runtime crystal_crab --namespace reef --package dev.test --mode standalone --out runtime
+            test -s runtime/src/main/java/dev/test/StudioMob.java
+            test -s runtime/src/main/resources/META-INF/LICENSE-EntityStudio.txt
+            test -s runtime/gradle/wrapper/gradle-wrapper.jar
+          else
+            gamebridge check "$GITHUB_WORKSPACE/GameBridge/examples/expedition.yaml"
+          fi
 
   java:
     runs-on: ubuntu-latest

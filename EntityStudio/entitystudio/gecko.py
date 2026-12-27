@@ -463,7 +463,8 @@ def animations(source, names, sockets, notes):
         if length > 1200:
             notes.append(f"{original} exceeds 60 s and was left in the original")
             continue
-        loop = anim.get("loop") == True
+        # Preserve boolean and numeric flags without looping modes like "hold_on_last_frame".
+        loop = anim.get("loop") in (True, 1)
         tracks = {}
         drivers = {}
         for name, curve in mapped.items():

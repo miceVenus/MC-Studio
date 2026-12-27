@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from ._shared import jdk as jdk_tools
 
 
 def _launcher():
@@ -34,16 +35,9 @@ def bridge():
 
 
 def jdk():
-    javac = shutil.which("javac")
-    for path in (
-        os.getenv("JDK21_HOME"),
-        os.getenv("JAVA_HOME"),
-        Path(javac).resolve().parents[1] if javac else None,
-    ):
-        if path:
-            release = Path(path) / "release"
-            if release.is_file() and 'JAVA_VERSION="21' in release.read_text("utf8"):
-                return release.parent.resolve()
+    home = jdk_tools.find_jdk21()
+    if home is not None:
+        return home
     launcher = _launcher()
     if launcher:
         return launcher.jdk()

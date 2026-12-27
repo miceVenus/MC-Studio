@@ -54,7 +54,7 @@ def label(name):
 
 def integer(n, low, high):
     require(
-        type(n) == int and low <= n <= high,
+        type(n) is int and low <= n <= high,
         f"Expected integer in [{low}, {high}], got {n!r}",
     )
 
@@ -290,7 +290,7 @@ def validate_presentation(doc, ticks):
         "Unknown observation timing",
     )
     for key in ("fullCast", "requireStop", "expectNoAttack"):
-        require(key not in doc or type(doc[key]) == bool, key + " must be boolean")
+        require(key not in doc or type(doc[key]) is bool, key + " must be boolean")
     for key in (
         "serverToleranceTicks",
         "clientToleranceTicks",

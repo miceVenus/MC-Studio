@@ -199,9 +199,6 @@ def tools(tool):
 
 
 def invoke(name, args, client):
-    from entitystudio.compiler import home
-    from entitystudio.schema import require
-
     from entitystudio import (
         assets,
         feedback,
@@ -212,6 +209,8 @@ def invoke(name, args, client):
         timeline,
     )
     from entitystudio import workspace as ws
+    from entitystudio.compiler import home
+    from entitystudio.schema import require
 
     a = dict(args)
     if name in ("entity_scan", "entity_import"):

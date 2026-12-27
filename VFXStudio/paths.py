@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import tempfile
 from pathlib import Path
 
 from studio_common.exchange import (
@@ -17,7 +16,7 @@ from studio_common.exchange import (
     record,
     verify_inputs,
 )
-from studio_common.project import StudioError, read, revision, save
+from studio_common.project import StudioError, read, revision, save, staged_directory
 from WorldStudio.placement import open_placement
 
 
@@ -79,14 +78,9 @@ def compile_line(placement, effect, gates):
 
 
 def build(records, output):
-    out = Path(output).resolve()
-    if out.exists():
-        raise FileExistsError(out)
     if not 1 <= len(records) <= 512:
         raise StudioError("Pack needs 1–512 local streams")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=out.parent) as temp:
-        folder = Path(temp) / "result"
+    with staged_directory(output) as folder:
         deps = []
         index = set()
         for i, (placement, effect, gates) in enumerate(records):
@@ -104,7 +98,6 @@ def build(records, output):
         manifest = document("vfx-streams/1", "vfxstudio_flow:currents", deps)
         save(folder / "streams.json", manifest)
         verify_inputs(folder / "streams.json", manifest)
-        folder.rename(out)
     return manifest
 
 

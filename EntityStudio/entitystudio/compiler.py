@@ -7,10 +7,10 @@ import io
 import json
 import os
 import tempfile
-import time
 from copy import deepcopy
 from pathlib import Path
 
+from ._shared import atomic
 from .atlas import pack
 from .schema import encode, read, require, validate
 from .timeline import normalized, schedule
@@ -127,16 +127,9 @@ def compile_one(data, *, performance=None, groups=None, graph=None):
 
 
 def publish_atomic(src, dest, *, replace=True):
-    """Windows may briefly lock a freshly closed artifact. Never fall back to a partial copy."""
-    operation = os.replace if replace else os.rename
-    for delay in (0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1, 1, 1, 1, 1, 1, None):
-        try:
-            operation(src, dest)
-            return
-        except PermissionError as exc:
-            if delay is None or getattr(exc, "winerror", None) not in (5, 32, 33):
-                raise
-            time.sleep(delay)
+    # Large entity exports retain six extra one-second retries.
+    delays = atomic.RETRY_DELAYS + (1,) * 6
+    atomic.publish_atomic(src, dest, replace=replace, delays=delays)
 
 
 def save_atomic(path, blob):

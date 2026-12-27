@@ -4,77 +4,24 @@ import base64
 import re
 from pathlib import Path
 
+from studio_common import java_names
 from studio_common.notice import license_text
 from studio_common.project import StudioError, fresh, save, sha
 
 from . import Project
 
 ROOT = Path(__file__).resolve().parent
-RESERVED = {
-    "abstract",
-    "assert",
-    "boolean",
-    "break",
-    "byte",
-    "case",
-    "catch",
-    "char",
-    "class",
-    "const",
-    "continue",
-    "default",
-    "do",
-    "double",
-    "else",
-    "enum",
-    "extends",
-    "final",
-    "finally",
-    "float",
-    "for",
-    "goto",
-    "if",
-    "implements",
-    "import",
-    "instanceof",
-    "int",
-    "interface",
-    "long",
-    "native",
-    "new",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "return",
-    "short",
-    "static",
-    "strictfp",
-    "super",
-    "switch",
-    "synchronized",
-    "this",
-    "throw",
-    "throws",
-    "transient",
-    "try",
-    "void",
-    "volatile",
-    "while",
-    "true",
-    "false",
-    "null",
-    "_",
-}
+RESERVED = java_names.RESERVED
+_PACKAGE_ID = re.compile(r"[a-z][a-z0-9_]*")
+_DEVICE = re.compile(r"con|prn|aux|nul|(?:com|lpt)[1-9]")
 
 
 def sources(package, entitystudio):
     if (
-        not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,11}", package)
+        not java_names.valid_package(package, identifier=_PACKAGE_ID, reserved=RESERVED)
         or len(package) > 100
-        or any(
-            k in RESERVED or re.fullmatch(r"con|prn|aux|nul|(?:com|lpt)[1-9]", k) for k in package.split(".")
-        )
+        or not 1 <= package.count(".") <= 11
+        or any(_DEVICE.fullmatch(part) for part in package.split("."))
     ):
         raise StudioError("Choose a valid dotted lowercase Java package")
     for path in sorted((ROOT / "embed").glob("*.java")):
@@ -110,7 +57,7 @@ def build(
     if any(
         not re.fullmatch(r"[a-z0-9_.-]+", k)
         or k.endswith(".")
-        or re.fullmatch(r"con|prn|aux|nul|(?:com|lpt)[1-9]", k.split(".")[0])
+        or _DEVICE.fullmatch(k.split(".")[0])
         for k in [ns, *path.split("/")]
     ):
         raise StudioError("Invalid VFX resource path")

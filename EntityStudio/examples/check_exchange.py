@@ -10,12 +10,14 @@ import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-ES = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ES))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from entitystudio.exchange import inspect_package
 from entitystudio.geometry import sample
 from entitystudio.handoff import export
 from entitystudio.schema import read
+
+ES = Path(__file__).resolve().parents[1]
 
 
 def digest(path):

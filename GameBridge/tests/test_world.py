@@ -4,12 +4,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from gamebridge import snapshots as worlds
 from gamebridge.client import BridgeError, instance, pointer, write
 from gamebridge.conditions import perform
 from gamebridge.experiment import validate
 from gamebridge.presets import resolve
-
-from gamebridge import snapshots as worlds
 
 
 class WorldTests(unittest.TestCase):

@@ -82,9 +82,8 @@ def execute(a):
     from .toolchain import bridge
 
     bridge()
-    from gamebridge.client import Bridge, alive
-
     from gamebridge import benchmark, launcher
+    from gamebridge.client import Bridge, alive
 
     require(
         a.launch or not any((a.source, a.performance, a.motion)),

@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-GB = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(GB))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from gamebridge import client, grid, layout, operations, placements
 
 

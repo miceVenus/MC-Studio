@@ -10,6 +10,7 @@ import sys
 import uuid
 from pathlib import Path
 
+from ._shared import jdk as jdk_tools
 from .client import Bridge, BridgeError, alive, instance, read, root, write
 
 GAME = "1.21.1"
@@ -29,19 +30,9 @@ def local_tool(key):
 
 
 def jdk():
-    javac = shutil.which("javac")
-    for path in (
-        os.getenv("JDK21_HOME"),
-        local_tool("jdk"),
-        os.getenv("JAVA_HOME"),
-        Path(javac).resolve().parents[1] if javac else None,
-    ):
-        if (
-            path
-            and (Path(path) / "release").is_file()
-            and 'JAVA_VERSION="21' in (Path(path) / "release").read_text("utf8")
-        ):
-            return Path(path).resolve()
+    home = jdk_tools.find_jdk21(configured=local_tool("jdk"))
+    if home is not None:
+        return home
     raise BridgeError("Set JDK21_HOME to a Java 21 JDK")
 
 

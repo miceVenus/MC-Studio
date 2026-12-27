@@ -10,13 +10,14 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 
-PROJECT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from entitystudio import compiler, workspace
 from entitystudio.exchange import inspect_package
 from entitystudio.schema import require, revision
 from entitystudio.timeline import schedule
 
-from entitystudio import compiler, workspace
+PROJECT = Path(__file__).resolve().parents[1]
 
 README = """# 水晶螃蟹 · EntityStudio
 

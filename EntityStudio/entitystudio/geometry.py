@@ -10,7 +10,7 @@ from .schema import number, require
 from .timeline import AIM, ROOT, sample_tick, schedule
 
 ZERO = (0, 0, 0)
-I = rotation(ZERO)
+IDENTITY = rotation(ZERO)
 
 
 def mul(a, b):
@@ -59,9 +59,9 @@ def clean(v):
 
 def binding(data, name, world, aim=None):
     if name == ROOT:
-        return ZERO, I
+        return ZERO, IDENTITY
     if name == AIM:
-        return (aim if aim is not None else [0, 0, 16 * data["attack"]["reach"]]), I
+        return (aim if aim is not None else [0, 0, 16 * data["attack"]["reach"]]), IDENTITY
     node = data["sockets"][name]
     p, basis = world[node["bone"]]
     return add(p, transform(basis, node["offset"])), rigid(mul(basis, rotation(node["rotate"])))
