@@ -12,14 +12,9 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 
-from entitystudio import assets, gecko, imports, java_model
-from entitystudio.atlas import faces
-from entitystudio.compiler import compile_one, png
-from entitystudio.geometry import sample
-from entitystudio.schema import encode, read
-from entitystudio.skins import paste_faces
-from examples.resource_roundtrip import (
+from resource_roundtrip import (
     ANIM,
     MODEL,
     SKIN,
@@ -27,6 +22,13 @@ from examples.resource_roundtrip import (
     java_fixture,
     write_bundle,
 )
+
+from entitystudio import assets, gecko, imports, java_model
+from entitystudio.atlas import faces
+from entitystudio.compiler import compile_one, png
+from entitystudio.geometry import sample
+from entitystudio.schema import encode, read
+from entitystudio.skins import paste_faces
 
 BASE = Path(__file__).resolve().parents[1]
 

@@ -7,10 +7,11 @@ import os
 import re
 import time
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 from ._shared import atomic
-from .operations import check_fields
+from .operations import SPEED_FIELDS, check_fields, step_timeout
 
 
 class BridgeError(RuntimeError):
@@ -124,6 +125,8 @@ class Bridge:
     def call(self, op: str, /, **args):
         if op == "step":
             args.setdefault("ticks", 1)
+            if args.get("background") and getattr(self, "_recording", None) is not None:
+                raise BridgeError("Recording requires synchronous steps")
         check_fields(op, args)
         if read(self.run / "instance.json").get("session") != self.meta["session"]:
             raise BridgeError("Session changed. Reconnect before issuing commands")
@@ -145,16 +148,47 @@ class Bridge:
         if op in ("dimension", "teleport"):
             timeout = max(timeout, 90)
         if op == "step":
-            timeout = max(timeout, 5 + int(args.get("ticks", 1)) * 0.11)
-        write(
-            path,
-            {
-                "id": token,
-                "op": op,
-                "args": args,
-                "expires": int((time.time() + timeout) * 1000),
-            },
-        )
+            if (
+                SPEED_FIELDS & args.keys()
+                or args.get("background")
+                or (
+                    "until" in args
+                    and not (
+                        isinstance(args["until"], list)
+                        and all(isinstance(item, str) for item in args["until"])
+                    )
+                )
+            ):
+                ready = read(self.io / "ready.json")
+                if not ready.get("capabilities", {}).get("speed", {}).get("installed"):
+                    raise BridgeError("Rebuild and restart GameBridge for time control")
+            if not args.get("background"):
+                timeout = max(timeout, step_timeout(args))
+        try:
+            write(
+                path,
+                {
+                    "id": token,
+                    "op": op,
+                    "args": args,
+                    "expires": int((time.time() + timeout) * 1000),
+                },
+            )
+            return self._wait_reply(op, args, token, out, timeout)
+        except (KeyboardInterrupt, TimeoutError) as exc:
+            with suppress(OSError):
+                path.unlink(missing_ok=True)
+            if op == "step":
+                # Only cancel this exact request if the server already took it.
+                with suppress(BridgeError, OSError, ValueError):
+                    self.cancel_step(token)
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            raise BridgeError(
+                f"{op} timed out, re-check state before retrying. Log: {self.run / 'stdout.log'}"
+            ) from exc
+
+    def _wait_reply(self, op, args, token, out, timeout):
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             if out.exists():
@@ -173,9 +207,7 @@ class Bridge:
                     raise BridgeError("Mismatched reply")
                 if not response.get("ok"):
                     raise BridgeError(f"{op}: {response.get('error', 'unknown error')}")
-                self.last_receipt = response.get(
-                    "context", response["result"].get("context")
-                )
+                self.last_receipt = response.get("context", response["result"].get("context"))
                 if getattr(self, "_recording", None) is not None and op in (
                     "input",
                     "step",
@@ -183,20 +215,53 @@ class Bridge:
                     self._recording.append({"op": op, **json.loads(json.dumps(args))})
                 return response["result"]
             if not alive(self.meta["pid"]):
-                raise BridgeError(
-                    f"Game exited during {op}. See {self.run / 'stdout.log'}"
-                )
+                raise BridgeError(f"Game exited during {op}. See {self.run / 'stdout.log'}")
             time.sleep(0.015)
-        path.unlink(missing_ok=True)
-        raise BridgeError(
-            f"{op} timed out, re-check state before retrying. Log: {self.run / 'stdout.log'}"
-        )
+        raise TimeoutError(op)
 
-    def step(self, ticks=1, *, until=None, continuous=False):
-        options = {"until": until} if until else {}
-        if continuous:
-            options["continuous"] = True
+    def step(
+        self,
+        ticks=1,
+        *,
+        until=None,
+        continuous=False,
+        inputs=None,
+        speed=None,
+        mode=None,
+        tps=None,
+        timeout=None,
+        background=False,
+        scope="server",
+    ):
+        """Advance a frozen lab. speed is a multiplier or 'max', timeout is wall seconds."""
+        options = {
+            k: v
+            for k, v in dict(
+                until=until, inputs=inputs, speed=speed, mode=mode, tps=tps, timeout=timeout
+            ).items()
+            if v is not None
+        }
+        if continuous is not False:
+            options["continuous"] = continuous
+        if background is not False:
+            options["background"] = background
+        if scope != "server":
+            options["scope"] = scope
         return self.call("step", ticks=ticks, **options)
+
+    def start_step(self, ticks, **options):
+        """Run a bounded step in the background. Defaults to native sprint."""
+        if not {"mode", "tps", "speed"} & options.keys():
+            options["speed"] = "max"
+        return self.step(ticks, background=True, **options)
+
+    def speed_status(self, job_id=None):
+        args = {"jobId": job_id} if job_id is not None else {}
+        return self.call("speed", action="status", **args)
+
+    def cancel_step(self, job_id=None):
+        args = {"jobId": job_id} if job_id is not None else {}
+        return self.call("speed", action="cancel", **args)
 
     def wait_until(
         self,
@@ -251,6 +316,22 @@ class Bridge:
         from .layout import place_layout
 
         return place_layout(self, layout, **options)
+
+    def check_blocks(self, cells, *, dimension, seed):
+        """Read absolute positions from loaded chunks, including after layout reset."""
+        return self.call(
+            "layout",
+            action="check",
+            session=self.meta["session"],
+            dimension=dimension,
+            seed=str(seed),
+            cells=cells,
+        )
+
+    def review_world(self, review, out, **options):
+        from .world_review import execute
+
+        return execute(self, review, out, **options)
 
     def reset_layout(self, receipt, **options):
         from .layout import reset_layout

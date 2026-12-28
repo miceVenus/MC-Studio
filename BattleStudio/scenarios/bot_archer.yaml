@@ -1,0 +1,23 @@
+name: 弓箭风筝与横向闪避
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - time: {value: 18000}
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 20}
+  - equip: minecraft:bow
+  - equip: {type: minecraft:arrow, count: 24, hand: off}
+  - wait: 8
+  - spawn: {id: boss, type: minecraft:skeleton, pos: [0, 0, 13], ai: true}
+  - modify: {id: boss, equipment: {mainhand: minecraft:bow}}
+  - wait: 4
+  - bot:
+      target: boss
+      style: archer
+      timeout: 220
+      level: expert
+      combat: {preferred_distance: 12, aim_error: 0}
+      defense: {dodge: strafe, reaction_ticks: 2, dodge_ticks: 12, mistake_chance: 0}
+  - assert: {last.bowReleases: {gt: 0}, last.dodges: {gt: 0}, last.released: true}

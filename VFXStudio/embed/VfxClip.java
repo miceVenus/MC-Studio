@@ -44,6 +44,7 @@ public final class VfxClip {
     public final int duration;
     public final int substeps;
     public final List<Track> tracks;
+    public final List<String> bindings;
     public final List<Marker> markers;
 
     /** Takes ownership of the stream and closes it after loading. */
@@ -91,6 +92,7 @@ public final class VfxClip {
             if (t.kind().equals("event")) events.add(t.id());
         }
         tracks = List.copyOf(table);
+        bindings = tracks.stream().map(Track::binding).distinct().toList();
         int n = input.getInt();
         require(n >= 0 && n <= events.size(), "marker count");
         var flags = new ArrayList<Marker>(n);

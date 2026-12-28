@@ -164,6 +164,44 @@ class WorldReadback(unittest.TestCase):
         with self.assertRaises(StudioError):
             self.tool("world_diff", source="input.json", design="plan.json", output="bad")
 
+    def test_atlas_reuses_only_unaffected_sites(self):
+        self.fixture()
+        initial = self.tool("world_atlas", source="map.nbt", settings="settings.json", output="atlas")
+        snapshot = read(self.path / "input.json")
+
+        def audit(name, info, previous=None):
+            plan = {"format": "world-designs/1", "sites": {"trial": {"path": f"atlas/{name}.json"}}}
+            snapshot["sites"][0]["sha256"] = info["source"]
+            save(self.path / f"{name}.input.json", snapshot)
+            save(self.path / f"{name}.plan.json", plan)
+            return self.tool(
+                "world_diff",
+                source=f"{name}.input.json",
+                design=f"{name}.plan.json",
+                output=f"{name}_audit",
+                **({"previous": f"{previous}_audit/report.json"} if previous else {}),
+            )
+
+        def modify(source, name, info, x):
+            return self.tool(
+                "world_edit",
+                source=f"atlas/{source}.json",
+                output=f"atlas/{name}.json",
+                options={
+                    "expect": info["revision"],
+                    "patch": {
+                        "format": "world-edit/1",
+                        "ops": [{"op": "set", "at": [x, 2, 1], "state": "minecraft:water"}],
+                    },
+                },
+            )
+
+        self.assertEqual(audit("index", initial)["reused"], 0)
+        outside = modify("index", "outside", initial, -1)
+        self.assertEqual(audit("outside", outside, "index")["reused"], 1)
+        inside = modify("outside", "inside", outside, 3)
+        self.assertEqual(audit("inside", inside, "outside")["reused"], 0)
+
     def test_previous_and_cross_chunk_route(self):
         self.fixture()
         self.tool("world_diff", source="input.json", design="plan.json", output="initial")

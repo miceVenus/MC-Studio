@@ -23,12 +23,18 @@ public final class EntitySockets {
         };
     }
     public static boolean play(VfxPlayer player,Object id,Object cast,StudioMob mob,String cueId,long start,int ticks){
-        return player.play(id,cast,follow(mob,cueId),start,player.timing(ticks));
+        return play(player,player.clip.id,id,cast,mob,cueId,start,ticks);
+    }
+    public static boolean play(VfxPlayer player,String name,Object id,Object cast,StudioMob mob,String cueId,long start,int ticks){
+        return player.play(name,id,cast,follow(mob,cueId),start,player.timing(name,ticks));
     }
     /** Map the source cue to the remaining time until the entity's authoritative hit tick. */
     public static boolean untilHit(VfxPlayer player,Object id,Object cast,StudioMob mob,String cueId,long start){
+        return untilHit(player,player.clip.id,id,cast,mob,cueId,start);
+    }
+    public static boolean untilHit(VfxPlayer player,String name,Object id,Object cast,StudioMob mob,String cueId,long start){
         long duration=mob.hit()-mob.frame()+(player.gameTime()-start);
         if(duration<=0||duration>Integer.MAX_VALUE)return false;
-        return play(player,id,cast,mob,cueId,start,(int)duration);
+        return play(player,name,id,cast,mob,cueId,start,(int)duration);
     }
 }

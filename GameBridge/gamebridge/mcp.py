@@ -10,8 +10,9 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from . import __version__, entity_tools
+from ._shared import tool_help
 from .client import Bridge, check_name, read, root, write
-from .operations import FIELDS, describe
+from .operations import EXAMPLES, FIELDS, check_fields, describe
 from .workspace import enable
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -59,6 +60,33 @@ TOOLS = [
     tool(
         "lab_status",
         "Check that the named sandbox is running. Does not start Minecraft.",
+    ),
+    tool(
+        "lab_step",
+        "Advance a frozen server, stopping at a tick boundary. Use speed=max for sprint "
+        "or a multiplier, or mode and tps. Timeout is in wall seconds. No client input.",
+        {
+            "ticks": {"type": "integer", "minimum": 1, "maximum": 2_400_000},
+            "speed": {"oneOf": [{"type": "number"}, {"enum": ["max", "normal", "sprint", "slow"]}]},
+            "mode": {"enum": ["normal", "rate", "slow", "sprint"]},
+            "tps": {"type": "number", "minimum": 1, "maximum": 10000},
+            "timeout": {"type": "number", "minimum": 0.001},
+            "until": {
+                "description": "Event name, {event,type,actor,uuid,dimension,data} filter, "
+                "{field,compare,value} condition, or a list of alternatives.",
+                "oneOf": [TEXT, OBJ, {"type": "array", "items": {"oneOf": [TEXT, OBJ]}}],
+            },
+            "background": {"type": "boolean"},
+        },
+        "ticks",
+        True,
+    ),
+    tool(
+        "lab_speed",
+        "Query a step or cancel it at a server tick boundary. Pass jobId for a specific step.",
+        {"action": {"enum": ["status", "cancel"]}, "jobId": TEXT},
+        "action",
+        True,
     ),
     tool(
         "lab_until",
@@ -128,6 +156,22 @@ TOOLS = [
         True,
     ),
     tool(
+        "lab_world_review",
+        "Review a WorldStudio patch in GameBridge/inbox/<input> and restore it. Requires a confirmed fresh extended session.",
+        {
+            "input": TEXT,
+            "session": TEXT,
+            "seed": TEXT,
+            "checks": STRINGS,
+            "entry": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+            "watch": {"type": "array", "items": POINT},
+            "versions": OBJ,
+            "resume": TEXT,
+        },
+        "input session seed",
+        True,
+    ),
+    tool(
         "lab_place_layout",
         "Place an exported folder from GameBridge/inbox in an opt-in disposable --extended lab.",
         {
@@ -138,6 +182,7 @@ TOOLS = [
             "policy": POLICY,
             "batch": INT,
             "revision": TEXT,
+            "changes": {"type": "array", "items": OBJ},
             "retry": TEXT,
         },
         "input",
@@ -478,18 +523,27 @@ class Server:
                 "Install the corresponding sibling Studio checkout before using " + name
             )
         spec = SCHEMA[name]
-        if (
-            not isinstance(a, dict)
-            or set(a) - spec["properties"].keys()
-            or set(spec["required"]) - a.keys()
-        ):
-            raise ValueError("Invalid fields for " + name)
+        if error := tool_help.argument_error(name, spec, a):
+            raise tool_help.InvalidArguments(error)
         if name in REVIEW:
             return entity_tools.invoke(name, a, self.client)
         if name == "lab_status":
             return self.client().call("status")
         if name == "lab_sample_grid":
             return self.client().sample_grid(**a)
+        if name == "lab_world_review":
+            args = dict(a)
+            source = local_folder(root() / "inbox", args.pop("input"))
+            resume = args.pop("resume", None)
+            parent = root() / "out"
+            if resume is not None:
+                if not resume.startswith("review-"):
+                    raise ValueError("Invalid review run")
+                out = local_folder(parent, resume)
+            else:
+                out = parent / ("review-" + uuid.uuid4().hex)
+            result = self.client().review_world(source, out, resume=resume is not None, **args)
+            return {**result, "run": out.name}
         if name in ("lab_place_layout", "lab_reset_layout"):
             b = self.client()
 
@@ -511,6 +565,12 @@ class Server:
             token = uuid.uuid4().hex
             write(b.io / ("receipt_" + token + ".json"), result)
             return {**result, "receipt": token}
+        if name == "lab_step":
+            if not {"speed", "mode", "tps"} & a.keys():
+                a = {**a, "mode": "normal"}
+            return self.client().call("step", **a)
+        if name == "lab_speed":
+            return self.client().call("speed", **a)
         if name == "lab_until":
             return self.client().wait_until(**a)
         if name == "lab_act_until":
@@ -527,7 +587,15 @@ class Server:
             op = a["op"]
             if op not in LAB:
                 raise ValueError("Unsupported lab command")
-            return self.client().call(op, **a.get("args", {}))
+            fields = a.get("args", {})
+            try:
+                check_fields(op, fields)
+            except ValueError as exc:
+                detail = {"code": "invalid_arguments", "tool": name, "message": str(exc), "issues": [str(exc)]}
+                if op in EXAMPLES:
+                    detail["example"] = {"op": op, "args": EXAMPLES[op]}
+                raise tool_help.InvalidArguments(detail) from exc
+            return self.client().call(op, **fields)
         if name == "lab_photo":
             b = self.client()
             data = b.call("photo", name="m" + uuid.uuid4().hex, **a)
@@ -790,7 +858,13 @@ class Server:
                     blocks.append(
                         {"type": "image", "mimeType": "image/png", "data": image}
                     )
-                result = {"content": blocks, "isError": False}
+                failed_step = (
+                    tool in ("lab_step", "lab_experiment")
+                    or (tool == "lab_command" and params["arguments"].get("op") == "step")
+                ) and output.get("ok") is False
+                result = {"content": blocks, "isError": failed_step}
+            except tool_help.InvalidArguments as err:
+                result = tool_help.error_result(err.error)
             except Exception as err:  # noqa: BLE001 - a single tool failure must not end the MCP transport
                 result = {
                     "content": [

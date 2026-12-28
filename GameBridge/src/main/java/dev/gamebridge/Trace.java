@@ -38,7 +38,7 @@ final class Trace {
     private static Trace forEntity(GameBridge bridge,Entity e) {
         Lab lab=bridge.lab;
         if (lab==null || lab.trace.out==null || lab.level!=e.level() || !lab.level.getServer().isSameThread()) return null;
-        if (lab.trace.includes(e)) return lab.trace;
+        if (lab.trace.includes(e) || bridge.watches(e)) return lab.trace;
         return null;
     }
     String owner(Entity e){return lab.key(e);}
@@ -186,6 +186,12 @@ final class Trace {
         if (out!=null) record(str(data,"event"),e,data);
     }
     void record(String event,Entity e,JsonObject data) {
+        append(event,e,data,false);
+    }
+    void recordClient(String event,Entity e,JsonObject data) {
+        append(event,e,data,true);
+    }
+    private void append(String event,Entity e,JsonObject data,boolean client) {
         if (out==null || failure!=null) return;
         if(e!=null)DamageProbe.tag(e,data);
         int advance=inputTick?1:0;
@@ -193,7 +199,7 @@ final class Trace {
                 "event",event,"actor",lab.key(e),"uuid",e==null?null:e.getStringUUID(),"data",data,
                 "session",str(lab.bridge.config,"session"),"world",lab.bridge.world,"traceId",scope,
                 "dimension",lab.level.dimension().location().toString(),"monotonicNs",Long.toString(System.nanoTime()));
-        lab.bridge.watch(row);
+        lab.bridge.watch(row,e,client);
         rows.addLast(row);
         if (rows.size()>WINDOW) rows.removeFirst();
         try {

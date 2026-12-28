@@ -14,6 +14,8 @@ from .level import Level, LevelView
 from .markers import export_markers
 from .nbt import typed
 from .picking import PickMap, pick
+from .playtest_bridge import playtest, playtest_suite
+from .playtest_review import check_playtest, compare_playtests
 from .project import Document, Project, patch_scene
 from .render import render
 from .resources import audit_resources, scan
@@ -34,6 +36,10 @@ from .web_markers import validate_web
 from .web_placement import read_placement
 
 __all__ = [
+    "playtest",
+    "playtest_suite",
+    "check_playtest",
+    "compare_playtests",
     "MovementRule",
     "audit_journey",
     "audit_guidance",
@@ -87,4 +93,4 @@ __all__ = [
     "assemble",
     "analyze",
 ]
-__version__ = "0.5.0"
+__version__ = "0.6.0"

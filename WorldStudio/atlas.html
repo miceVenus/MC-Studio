@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorldStudio · 箱庭总览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171c;color:#e1e9ea;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;--edge:#32434b;--soft:#a5b8bf;--a:#73e4c2}
+header,footer,.row,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:15px 23px;border-bottom:1px solid var(--edge);background:#162127}
+header b{letter-spacing:.06em;font-size:17px}header i{width:22px;height:22px;background:linear-gradient(145deg,#a5f3ce 0 36%,#52c6ab 36% 64%,#2a8f8e 64%);clip-path:polygon(50% 0,100% 24%,100% 76%,50% 100%,0 76%,0 24%)}
+code,output,pre,.number{font:13px/1.52 Consolas,monospace;overflow-wrap:anywhere}
+code{color:var(--a)}.muted,label,footer{color:var(--soft)}#version{margin-left:auto}main{display:grid;grid-template-columns:minmax(0,1fr) 330px;height:calc(100dvh - 60px)}
+#map{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}.tools{padding:12px 18px;justify-content:space-between}.row{gap:7px}
+button,select,input{font:inherit;color:inherit;background:#1c2c34;border:1px solid #3b535d;border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover,select:hover,button:focus-visible{background:#29404a;border-color:var(--a)}
+button[aria-pressed=true],#copy{color:#102321;background:var(--a);font-weight:600}
+input{accent-color:var(--a);vertical-align:middle}label{cursor:pointer;white-space:nowrap}select{max-width:100%;width:100%;margin:4px 0 8px}
+#stage{position:relative;overflow:hidden;background:radial-gradient(#15282d,#091117);border-block:1px solid var(--edge)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas.active{cursor:crosshair}
+#north,#scale{position:absolute;color:#cfdee6;pointer-events:none;text-shadow:1px 1px 2px black;padding:5px 8px;background:#0d171bcc;border-radius:4px}#north{right:14px;top:14px;font:bold 15px monospace;text-align:center}#scale{left:15px;bottom:15px;font:12px monospace;border-bottom:2px solid;text-align:center;white-space:nowrap}
+aside{overflow:auto;border-left:1px solid var(--edge);background:#162127}
+section{padding:17px 20px;border-bottom:1px solid var(--edge)}
+h2{font-weight:600;font-size:14px;margin:0 0 11px;color:#cee0e5}p{margin:8px 0;font-size:13px}
+strong{font-size:21px;color:#efffff;letter-spacing:.025em;font-weight:500}#state{min-height:44px}
+#block{font-size:16px;display:block;margin:4px 0}pre{background:#0e191f;color:#c5dedf;border-radius:6px;padding:10px;white-space:pre-wrap;margin:9px 0}
+footer{padding:11px 17px;justify-content:space-between;font-size:12px}#legend{display:flex;align-items:center;gap:12px}#legend span:before{content:"";display:inline-block;width:9px;height:9px;border:1px solid;margin-right:5px}#warn{color:#ffc986}#help{font-size:12px}
+@media(max-width:810px){main{display:block;height:auto}#map{height:72dvh}aside{border:0}#version{display:none}header{padding:11px 14px}.tools{padding:9px}.row{gap:4px}button{padding:6px 8px}}
+</style></head>
+<body>
+<header><i></i><b>WorldStudio</b><span class="muted">/　箱庭总览</span><code id="dim"></code><code id="version"></code></header>
+<main>
+<div id="map">
+<div class="tools"><div class="row"><button id="fit">全图</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="pick" aria-pressed="false">框选</button></div>
+<div class="row"><label><input type="checkbox" id="grid" checked>区块</label><label><input type="checkbox" id="heat">高度着色</label><label><input type="checkbox" id="impact" checked>修改范围</label></div></div>
+<div id="stage"><canvas id="canvas" aria-label="可缩放地形总览"></canvas><div id="north">↑<br>N</div><div id="scale"></div></div>
+<footer><div id="legend"><span style="color:#ffad67">已修改</span><span style="color:#e6d17e">待复查</span><span style="color:#79efdc">选区</span></div>
+<span>滚轮缩放 · 拖动平移 · 按住 Shift 框选</span></footer>
+</div>
+<aside>
+<section><h2>世界范围 · X × Y × Z</h2><strong id="size"></strong><p id="stats" class="muted"></p><p id="changes"></p><p id="warn"></p></section>
+<section><h2>地表采样</h2><output id="block"></output><code id="state"></code><p class="muted" id="desc"></p></section>
+<section><h2 id="caseTitle">检查项目</h2><select id="cases" aria-label="定位检查项目"></select><output id="info"></output></section>
+<section><h2>局部剖切</h2><output id="selection"></output><pre id="cmd"></pre><div class="row"><button id="copy">复制命令</button><button id="center">缩放到选区</button></div><p id="help" class="muted"></p></section>
+</aside></main>
+<script>
+"use strict";
+const m=/*ATLAS*/{}, $=k=>document.getElementById(k), can=$('canvas'), ctx=can.getContext('2d');
+const [ox,oy,oz]=m.origin,[W,H,D]=m.size,s=m.stride,X=Math.floor(ox/16)*16,Z=Math.floor(oz/16)*16;
+const ww=Math.ceil((ox+W-X)/16)*16/s,dd=Math.ceil((oz+D-Z)/16)*16/s;
+const img=document.createElement('canvas');img.width=ww;img.height=dd;
+const h=new Uint16Array(ww*dd),ids=new Uint16Array(ww*dd),map=img.getContext('2d'),missing=m.chunks.reduce((a,c)=>a+c[3],0);
+for(const [cx,cz,raw]of m.chunks){
+ const a=new DataView(Uint8Array.from(atob(raw),v=>v.charCodeAt(0)).buffer);
+ let k=0;for(let z=0;z<16;z+=s)for(let x=0;x<16;x+=s){
+  let i=((cz*16+z-Z)/s)*ww+(cx*16+x-X)/s;h[i]=a.getUint16(k);ids[i]=a.getUint16(k+2);k+=4;
+ }
+}
+const colors=m.palette.map(t=>{
+ t=t.split('[')[0].split(':').pop();
+ return /water|ice/.test(t)?[57,129,163]:/lava|fire/.test(t)?[242,112,56]:/snow|quartz|white/.test(t)?[209,222,218]:
+ /leaves|moss|grass|fern/.test(t)?[92,157,129]:/plank|wood|log|dirt/.test(t)?[170,128,81]:
+ /brick|tile|copper/.test(t)?[183,126,103]:/glass|shard|crystal/.test(t)?[139,203,213]:
+ /lantern|light|glow/.test(t)?[255,207,113]:/stone|slate|andesite/.test(t)?[121,137,152]:[157,155,181]
+});
+const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+function paint(){
+ const im=map.createImageData(ww,dd),a=im.data;
+ for(let i=0;i<h.length;i++){
+  const y=h[i];if(!y)continue;
+  let shade=clamp((y-(h[i-ww]||y))*.048+(y-(h[i-1]||y))*.025,-.43,.32)+.87+y/H*.24;
+  const t=y/H,c=$('heat').checked?[38+202*t,83+137*t,142-45*t]:colors[ids[i]];
+  for(let j=0;j<3;j++)a[i*4+j]=c[j]*shade;a[i*4+3]=255
+ }
+ map.putImageData(im,0,0)
+}
+let width=0,height=0,x=ox+W/2,z=oz+D/2,zoom=1,base=1,drag=null,pick=false,area=null,box=null;
+const pX=a=>(a-x)*zoom+width/2,pZ=b=>(b-z)*zoom+height/2;
+function draw(){
+ ctx.clearRect(0,0,width,height);ctx.imageSmoothingEnabled=zoom*s<1;
+ ctx.drawImage(img,pX(X),pZ(Z),ww*s*zoom,dd*s*zoom);
+ if($('grid').checked&&16*zoom>=9){
+  ctx.strokeStyle='#e2eded2e';ctx.lineWidth=1;ctx.beginPath();
+  for(let i=X;i<=X+ww*s;i+=16){ctx.moveTo(pX(i),pZ(Z));ctx.lineTo(pX(i),pZ(Z+dd*s))}
+  for(let i=Z;i<=Z+dd*s;i+=16){ctx.moveTo(pX(X),pZ(i));ctx.lineTo(pX(X+ww*s),pZ(i))}ctx.stroke()
+ }
+ function mark(b,c,fill){ctx.strokeStyle=c;ctx.fillStyle=fill;ctx.lineWidth=1.6;const t=[pX(b[0]),pZ(b[1]),(b[2]+1-b[0])*zoom,(b[3]+1-b[1])*zoom];ctx.fillRect(...t);ctx.strokeRect(...t)}
+ if($('impact').checked)for(const [rows,color] of [[m.dirty,'#e6d17e'],[m.changed,'#ff9554']]){
+  for(const [a,b]of rows)mark([a*16,b*16,a*16+15,b*16+15],color,color+'42')
+ }
+ if(box)mark(box,'#79efdc','#63eacf19');
+ if($('impact').checked){
+  ctx.fillStyle='#ffb55b';ctx.strokeStyle='#321a03';ctx.lineWidth=1;
+  for(const [a,b] of m.columns){const w=Math.max(3,zoom),t=[pX(a+.5)-w/2,pZ(b+.5)-w/2,w,w];ctx.fillRect(...t);ctx.strokeRect(...t)}
+ }
+ if(area){ctx.strokeStyle='#fcffff';ctx.lineWidth=2;ctx.beginPath();area.forEach(([a,_,c],i)=>ctx[i?'lineTo':'moveTo'](pX(a),pZ(c)));ctx.stroke()}
+ let unit=Math.max(1,2**Math.floor(Math.log2(105/zoom)));$('scale').textContent=unit+' 格';$('scale').style.width=unit*zoom+'px'
+}
+function fit(b){x=(b[0]+b[2]+1)/2;z=(b[1]+b[3]+1)/2;zoom=Math.min(28,width/(b[2]-b[0]+1),height/(b[3]-b[1]+1))*.92;draw()}
+function resize(){
+ const dpr=Math.min(devicePixelRatio||1,2);width=can.clientWidth;height=can.clientHeight;can.width=width*dpr;can.height=height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+ base=Math.min(width/W,height/D);fit([ox,oz,ox+W-1,oz+D-1])
+}
+function scale(f,a=width/2,b=height/2){const n=clamp(zoom*f,base*.4,48);x+=(a-width/2)*(1/zoom-1/n);z+=(b-height/2)*(1/zoom-1/n);zoom=n;draw()}
+function read(a,b){
+ const i=Math.floor((b-Z)/s)*ww+Math.floor((a-X)/s);
+ $('block').textContent=[a,h[i]?oy+h[i]-1:'—',b].join(' / ');
+ $('state').textContent=h[i]?m.palette[ids[i]]:'无地表';
+ $('desc').textContent='区块 '+Math.floor(a/16)+' , '+Math.floor(b/16)+' · 每 '+s+' 格采样，精确值请用 voxel'
+}
+function selection(b,y=null){
+ box=b;const [a,c,u,v]=b;
+ const ok=a>=ox&&u<ox+W&&c>=oz&&v<oz+D&&u-a<512&&v-c<512&&(u-a+1)*(v-c+1)*(y?y[1]-y[0]+1:H)*2<47*1048576;
+ $('selection').textContent='X '+a+' … '+u+'　Z '+c+' … '+v+(y?'　Y '+y.join(' … '):'');
+ $('cmd').textContent='mcstudio world window '+m.name+' --bounds '+b.join(' ')+(y?' --y-range '+y.join(' '):'')+' -o detail';
+ $('copy').disabled=!ok;$('help').textContent=ok?'在图集根目录执行，输出目录须为新目录。':'选区过大，请缩小范围或在命令中指定 --y-range。';draw()
+}
+function pos(e){return [clamp(Math.floor(x+(e.offsetX-width/2)/zoom),ox,ox+W-1),clamp(Math.floor(z+(e.offsetY-height/2)/zoom),oz,oz+D-1)]}
+can.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY)};
+can.onpointerdown=e=>{can.setPointerCapture(e.pointerId);drag=[e.offsetX,e.offsetY,x,z,pos(e),pick||e.shiftKey]};
+can.onpointermove=e=>{
+ let [a,b]=pos(e);read(a,b);if(!drag)return;
+ const [i,j,u,v,[l,r],select]=drag;
+ if(select)selection([Math.min(l,a),Math.min(r,b),Math.max(l,a),Math.max(r,b)]);
+ else{x=u-(e.offsetX-i)/zoom;z=v-(e.offsetY-j)/zoom;draw()}
+};
+can.onpointerup=can.onpointercancel=()=>drag=null;
+$('fit').onclick=resize;$('minus').onclick=()=>scale(.66);$('plus').onclick=()=>scale(1.5);
+$('pick').onclick=()=>{pick=!pick;$('pick').setAttribute('aria-pressed',pick);can.classList.toggle('active',pick)};
+$('center').onclick=()=>fit(box);$('grid').onchange=$('impact').onchange=draw;$('heat').onchange=()=>{paint();draw()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cmd').textContent);$('help').textContent='已复制命令'}catch{const r=document.createRange();r.selectNodeContents($('cmd'));getSelection().removeAllRanges();getSelection().addRange(r);$('help').textContent='按 Ctrl+C 复制选中的命令'}};
+$('dim').textContent=m.id;$('size').textContent=m.size.join(' × ');$('version').textContent=m.revision.slice(0,12);
+$('stats').textContent=m.chunks.length.toLocaleString()+' 个区块　·　'+m.palette.length.toLocaleString()+' 种状态';
+$('changes').textContent=m.changed.length?'修改 '+m.changed.length+' 块　·　含邻区复查 '+m.dirty.length+' 块':'原始版本';
+if(missing)$('warn').textContent=missing.toLocaleString()+' 格原生模板待解析';
+$('caseTitle').textContent=(m.changed.length?'建议复查':'检查项目')+' · '+m.cases.length;
+$('cases').add(new Option('选择区域或镜位…',''));
+m.cases.forEach((r,i)=>$('cases').add(new Option(r.title||r.id,i)));
+$('cases').onchange=()=>{
+ const r=m.cases[$('cases').value];if(!r){area=null;draw();return}
+ area=r.path||(r.eye?[r.eye,r.target]:null);let b=r.bounds;
+ if(area){let a=area.map(p=>p[0]),c=area.map(p=>p[2]);b=[Math.floor(Math.min(...a)),0,Math.floor(Math.min(...c)),Math.ceil(Math.max(...a)),0,Math.ceil(Math.max(...c))]}
+ $('info').textContent=r.kind+' · '+r.id;
+ selection([b[0],b[2],b[3],b[5]],r.bounds?[b[1],b[4]]:null);fit(box)
+};
+paint();resize();new ResizeObserver(resize).observe(can);
+const [cx,cz]=m.changed[0]||[Math.floor(x/16),Math.floor(z/16)];
+selection([Math.max(ox,cx*16-16),Math.max(oz,cz*16-16),Math.min(ox+W-1,cx*16+31),Math.min(oz+D-1,cz*16+31)]);
+read(box[0],box[1])
+</script></body></html>

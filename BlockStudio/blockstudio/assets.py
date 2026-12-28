@@ -164,16 +164,19 @@ class Assets:
         self.models = {}
         try:
             for source in sources:
-                p = Path(source)
-                if p.is_dir():
-                    root = p.parent if p.name == "assets" else p
-                    require((root / "assets").is_dir(), f"No assets/ in {root}", "assets")
-                    self.layers.append(root.resolve())
-                else:
-                    self.layers.append(self._stack.enter_context(zipfile.ZipFile(p)))
+                self.add(source)
         except Exception:
             self._stack.close()
             raise
+
+    def add(self, source):
+        p = Path(source)
+        if p.is_dir():
+            root = p.parent if p.name == "assets" else p
+            require((root / "assets").is_dir(), f"No assets/ in {root}", "assets")
+            self.layers.append(root.resolve())
+        else:
+            self.layers.append(self._stack.enter_context(zipfile.ZipFile(p)))
 
     def __enter__(self):
         return self

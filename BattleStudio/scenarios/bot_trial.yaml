@@ -1,0 +1,15 @@
+name: 尸壳流派对照
+description: 需要先以 bot_loadout.yaml 准备战前快照。胜负由服务器判定。
+dimension: minecraft:overworld
+mode: survival
+steps:
+  - bind: boss
+  - assert: {actors.boss.hp: 20, actors.boss.ai: false}
+  - modify: {id: boss, ai: true}
+  - bot:
+      target: boss
+      style: melee
+      level: normal
+      timeout: 300
+      combat: {weapon_slot: 1}
+  - assert: {last.released: true}

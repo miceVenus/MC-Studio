@@ -29,13 +29,13 @@ def _obb(world, box):
     )
 
 
-def _overlap(a, b, margin):
+def _overlap(a, b, margin, *, separated=0):
     """Separating axes for oriented or sheared boxes. Ignore coplanar and zero-volume contacts."""
     x, u = a
     y, v = b
     delta = [i - j for i, j in zip(x, y)]
     if any(math.hypot(*axis) < 1e-8 for axis in u + v):
-        return 0
+        return separated
     axes = [_cross(m[i], m[j]) for i, j in FACES for m in (u, v)]
     axes.extend(_cross(i, j) for i in u for j in v)
     depth = math.inf
@@ -45,7 +45,7 @@ def _overlap(a, b, margin):
             continue
         d = (sum(abs(_dot(e, axis)) for e in u + v) - abs(_dot(delta, axis))) / norm
         if d <= margin:
-            return 0
+            return separated
         depth = min(depth, d)
     return depth
 

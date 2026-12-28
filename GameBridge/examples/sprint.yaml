@@ -1,0 +1,26 @@
+name: 原版事件与条件停表
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - arena: flat
+  - spawn: {id: falling, type: minecraft:cow, pos: [3, 15, 3]}
+  - accelerate:
+      ticks: 200
+      until:
+        event: entity.death
+        actor: falling
+        dimension: minecraft:overworld
+        type: minecraft:cow
+      timeout: 30
+  - assert:
+      last.matchedEvent: death
+      last.match.actor: falling
+      last.executedTicks: {lt: 200}
+      last.restored: true
+      last.frozen: true
+      actors.falling.alive: false
+  - step:
+      ticks: 100
+      speed: 5
+      until: {field: elapsedTicks, compare: ge, value: 37}
+  - assert: {last.executedTicks: 37, last.restored: true, last.reason: condition}

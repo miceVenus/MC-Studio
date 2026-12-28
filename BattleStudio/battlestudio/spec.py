@@ -80,9 +80,16 @@ def local(base, name):
     return path
 
 
+SETUP_HINT = (
+    'Use suite "fixtures": {"arena": []} and case "setup": ["arena"]. '
+    "Each case resets automatically. Omit reset."
+)
+
+
 def validate_step(step, root, ticks=None):
     require(isinstance(step, dict), "Expected step object")
     op = step.get("op")
+    require(op != "reset", SETUP_HINT)
     require(op in OPS, "Unsupported operation " + str(op))
     if ticks is not None:
         integer(step.get("at"), 0, ticks)
@@ -121,8 +128,7 @@ def validate_check(check):
             "note",
         }
         require(
-            isinstance(check["event"], str)
-            and isinstance(check.get("where", {}), dict),
+            isinstance(check["event"], str) and isinstance(check.get("where", {}), dict),
             "Bad event check",
         )
         for key in ("count", "minimum", "maximum", "at"):
@@ -152,49 +158,53 @@ def validate_check(check):
                 math.isfinite(target) and math.isfinite(tolerance) and tolerance >= 0,
                 "Invalid near comparison",
             )
-    require(
-        not (check.keys() - fields), "Unknown check keys " + str(check.keys() - fields)
-    )
+    require(not (check.keys() - fields), "Unknown check keys " + str(check.keys() - fields))
 
 
 def expand(path):
     path = Path(path).resolve()
     suite = load(path)
-    require(
-        set(suite) <= {"format", "id", "title", "fixtures", "cases", "camera"},
-        "Unknown suite fields",
-    )
+    require(isinstance(suite, dict), "Expected a JSON suite object")
+    fields = {"format", "id", "title", "fixtures", "cases", "camera"}
+    if unknown := set(suite) - fields:
+        raise ValueError(f"Unknown suite fields {sorted(unknown)}. {SETUP_HINT}")
+    require({"format", "id", "cases"} <= suite.keys(), "Expected suite format, id and cases")
     require(suite["format"] == "battlestudio/1", "Expected battlestudio/1")
     label(suite["id"])
     require(isinstance(suite["cases"], list) and suite["cases"], "Empty suite")
     fixtures = suite.get("fixtures", {})
+    require(isinstance(fixtures, dict), SETUP_HINT)
     for key, items in fixtures.items():
+        require(isinstance(items, list), SETUP_HINT)
         label(key)
         for step in items:
             validate_step(step, path.parent)
     seen = set()
     for case in suite["cases"]:
+        require(
+            isinstance(case, dict) and {"id", "title", "ticks"} <= case.keys(),
+            "Expected case id, title and ticks",
+        )
         ident = label(case["id"])
         require(ident not in seen, "Duplicate case " + ident)
         seen.add(ident)
-        require(
-            set(case)
-            <= {
-                "id",
-                "title",
-                "style",
-                "setup",
-                "ticks",
-                "timeline",
-                "frames",
-                "camera",
-                "expect",
-                "every",
-                "capture",
-                "presentation",
-            },
-            "Unknown case fields in " + ident,
-        )
+        allowed = {
+            "id",
+            "title",
+            "style",
+            "setup",
+            "ticks",
+            "timeline",
+            "frames",
+            "camera",
+            "expect",
+            "every",
+            "capture",
+            "presentation",
+        }
+        if unknown := set(case) - allowed:
+            raise ValueError(f"Unknown case fields in {ident} {sorted(unknown)}. {SETUP_HINT}")
+        require(isinstance(case.get("setup", []), list), SETUP_HINT)
         integer(case["ticks"], 0, 36000)
         integer(case.get("every", 1), 0, 200)
         require(isinstance(case["title"], str) and case["title"], "Missing case title")
@@ -222,19 +232,15 @@ def expand(path):
         validate_presentation(case.get("presentation", {}), case["ticks"])
         if case.get("presentation", {}).get("timing") == "network":
             require(
-                case["ticks"] > 0
-                and all(s["at"] == 0 for s in case.get("timeline", [])),
+                case["ticks"] > 0 and all(s["at"] == 0 for s in case.get("timeline", [])),
                 "Continuous observation requires a positive duration and all inputs at tick 0",
             )
             require(
-                not cap
-                and not case["presentation"].get("replay")
-                and set(frames) <= {case["ticks"]},
+                not cap and not case["presentation"].get("replay") and set(frames) <= {case["ticks"]},
                 "Use first-submission capture and a final frame in continuous mode. Intermediate capture would pause the server.",
             )
         require(
-            isinstance(cap, dict)
-            and set(cap) <= {"interval", "events", "views", "limit"},
+            isinstance(cap, dict) and set(cap) <= {"interval", "events", "views", "limit"},
             "Invalid capture settings",
         )
         if "interval" in cap:
@@ -257,7 +263,10 @@ def expand(path):
                     len(name) <= 18 and isinstance(view, dict),
                     "Expected short named cameras",
                 )
-        require(case["expect"], "Case needs explicit assertions: " + ident)
+        require(
+            isinstance(case.get("expect"), list) and case["expect"],
+            "Case needs explicit assertions in expect: " + ident,
+        )
         for check in case["expect"]:
             validate_check(check)
             if "sync" in check:
@@ -298,9 +307,7 @@ def validate_presentation(doc, ticks):
     ):
         if key in doc:
             require(
-                type(doc[key]) in (int, float)
-                and math.isfinite(doc[key])
-                and doc[key] >= 0,
+                type(doc[key]) in (int, float) and math.isfinite(doc[key]) and doc[key] >= 0,
                 "Bad " + key,
             )
     if "captureLimit" in doc:
@@ -335,9 +342,7 @@ def resolve(value, context):
                 and len(base) == 3
                 and isinstance(off, list)
                 and len(off) == 3
-                and all(
-                    type(n) in (int, float) and math.isfinite(n) for n in [*base, *off]
-                ),
+                and all(type(n) in (int, float) and math.isfinite(n) for n in [*base, *off]),
                 "Expected three axes for point and offset",
             )
             return [x + y for x, y in zip(base, off, strict=True)]
@@ -385,10 +390,7 @@ def sync(actor, ticks, ctx):
             client["renderedFrame"] == server["frame"],
             f"No matching render at tick {t}",
         )
-        visible = (
-            server["hit"] > 0
-            and server["warningFrom"] <= server["frame"] <= server["hit"] + 6
-        )
+        visible = server["hit"] > 0 and server["warningFrom"] <= server["frame"] <= server["hit"] + 6
         require(client["decal"] == visible, f"Unexpected decal state at tick {t}")
         require(
             abs(client["pose"] - server["pose"]) < 0.01,
@@ -400,9 +402,7 @@ def sync(actor, ticks, ctx):
             radius < 0.0001 and distance < 0.002,
             f"Region mismatch at tick {t}: center={distance}, radius={radius}",
         )
-        observations.append(
-            {"tick": t, "frame": client["frame"], "delta": round(distance, 6)}
-        )
+        observations.append({"tick": t, "frame": client["frame"], "delta": round(distance, 6)})
     return observations
 
 
@@ -420,10 +420,7 @@ def assess(rule, ctx, rows):
                 if "at" in check and r["tick"] != check["at"]:
                     continue
                 try:
-                    if all(
-                        field(r["data"], k) == v
-                        for k, v in check.get("where", {}).items()
-                    ):
+                    if all(field(r["data"], k) == v for k, v in check.get("where", {}).items()):
                         items.append(r)
                 except (KeyError, IndexError, TypeError):
                     continue

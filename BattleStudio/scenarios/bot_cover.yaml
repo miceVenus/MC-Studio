@@ -1,0 +1,25 @@
+name: 寻找实心掩体
+description: 在射线上留一道缺口。机器人低血量时先退入侧墙，再寻找有视线的射击位置。
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - block: {pos: [1, 0, 2], type: minecraft:stone}
+  - block: {pos: [1, 1, 2], type: minecraft:stone}
+  - block: {pos: [-1, 0, 2], type: minecraft:stone}
+  - block: {pos: [-1, 1, 2], type: minecraft:stone}
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 8}
+  - equip: minecraft:bow
+  - equip: {type: minecraft:arrow, count: 24, hand: off}
+  - wait: 6
+  - spawn: {id: boss, type: minecraft:husk, pos: [0, 0, 13], ai: false}
+  - wait: 4
+  - bot:
+      target: boss
+      style: cover_archer
+      timeout: 220
+      combat: {preferred_distance: 13, aim_error: 0}
+      survival: {retreat_below: 0.55, seek_cover: true}
+  - assert: {last.coverRuns: {gt: 0}, last.coveredDecisions: {gt: 0}, last.bowReleases: {gt: 0}, last.released: true}

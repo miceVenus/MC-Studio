@@ -193,5 +193,10 @@ function init(){
 }
 (async()=>{let zipped=Uint8Array.from(atob(payload.vox),v=>v.charCodeAt(0));
  vox=new Uint8Array(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ if(m.indexBits===16){
+  const data=new DataView(vox.buffer),indices=new Uint16Array(vox.length/2);
+  for(let i=0;i<indices.length;i++)indices[i]=data.getUint16(2*i,false);
+  vox=indices;
+ }
  if(vox.length!==W*H*D)throw Error('地图数据长度不匹配');init()})().catch(e=>{$('readout').textContent=e.message;console.error(e)})
 </script></body></html>

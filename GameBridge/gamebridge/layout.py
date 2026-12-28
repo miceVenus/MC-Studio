@@ -183,16 +183,19 @@ def start(
     dimension="minecraft:overworld",
     policy="loaded",
     seed=None,
+    changes=None,
+    staged=None,
 ):
-    if (
-        not bridge.call("status")
-        .get("capabilities", {})
-        .get("layout", {})
-        .get("installed")
-    ):
+    capability = bridge.call("status").get("capabilities", {}).get("layout", {})
+    if not capability.get("installed"):
         raise BridgeError(
             "Start a disposable test lab with --extended for layout placement."
         )
+    if changes is not None:
+        if not capability.get("guarded"):
+            raise BridgeError("Server lacks guarded writes. Rebuild GameBridge and start a fresh session.")
+        if seed is None or origin is not None or policy != "loaded":
+            raise ValueError("Guarded layout requires seed, original coordinates and loaded chunks")
     plan = read_layout(layout, origin, revision)
     job = "layout" + uuid.uuid4().hex
     stage(bridge, plan, job)
@@ -208,6 +211,10 @@ def start(
         args["seed"] = str(seed)
     if origin is not None:
         args["origin"] = plan["origin"]
+    if changes is not None:
+        args.update(session=bridge.meta["session"], changes=changes)
+    if staged:
+        staged(identity({**args, "session": bridge.meta["session"]}))
     return bridge.call("layout", action="begin", **args), plan["doc"]
 
 
@@ -217,6 +224,8 @@ def place_layout(bridge, layout, *, retry=None, batch=4, progress=None, **option
     if retry is None:
         receipt, doc = start(bridge, layout, **options)
     else:
+        if options.get("changes") is not None:
+            raise ValueError("Do not add preconditions to a retry. Reset and start a new guarded job.")
         receipt = read(Path(retry)) if isinstance(retry, (str, Path)) else retry
         expect(receipt["session"], bridge.meta["session"], "layout.session")
         active = bridge.call("layout", action="status")

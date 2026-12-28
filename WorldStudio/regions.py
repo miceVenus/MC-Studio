@@ -54,6 +54,11 @@ def partition(source, output, files):
     check(source.suffix == ".nbt" and source.stat().st_size <= MAX, "Expected compact map NBT")
     raw = source.read_bytes()
     volume = Volume(raw)
+    if volume.wide:
+        from .atlas import create
+
+        check("previous" not in files, "Use edit for incremental world-tiles/2 changes")
+        return create(source, output, files)
     cfg = settings(volume, read(files["settings"]) if "settings" in files else {})
     ox, oy, oz = volume.origin
     w, h, d = volume.size
@@ -147,9 +152,9 @@ def partition(source, output, files):
 
 
 class Tiles:
-    def __init__(self, path, limit=16):
+    def __init__(self, path, limit=16, *, meta=None):
         path = Path(path)
-        self.meta = read(path)
+        self.meta = read(path) if meta is None else meta
         m = self.meta
         check(m["format"] == "world-tiles/1", "Expected world-tiles/1")
         self.root = path.parent
@@ -189,7 +194,7 @@ class Tiles:
         return block[start : start + h]
 
 
-def compact(size, palette, data):
+def compact(size, palette, data, *, wide=False):
     def string(s):
         raw = s.encode("utf8")
         return struct.pack(">H", len(raw)) + raw
@@ -197,7 +202,7 @@ def compact(size, palette, data):
     return gzip.compress(
         b"\x0a\0\0\x08"
         + string("Format")
-        + string("studio-window/1")
+        + string("studio-window/2" if wide else "studio-window/1")
         + b"\x0b"
         + string("Size")
         + struct.pack(">4i", 3, *size)
@@ -206,7 +211,7 @@ def compact(size, palette, data):
         + struct.pack(">Bi", 8, len(palette))
         + b"".join(map(string, palette))
         + b"\x07"
-        + string("Voxels")
+        + string("Voxels16" if wide else "Voxels")
         + struct.pack(">i", len(data))
         + data
         + b"\0",
@@ -214,39 +219,66 @@ def compact(size, palette, data):
     )
 
 
-def window(source, output, bounds):
+def open_tiles(source):
+    meta = read(source)
+    check(isinstance(meta, dict), "Expected a tiles manifest")
+    if meta.get("format") == "world-tiles/2":
+        from .atlas import Atlas
+
+        return Atlas(source, meta=meta)
+    return Tiles(source, meta=meta)
+
+
+def window(source, output, bounds, y_range=None, settings_file=None):
     import tempfile
 
     from .fixed import build
 
-    store = Tiles(source)
+    store = open_tiles(source)
+    wide = store.meta["format"] == "world-tiles/2"
     x, z, u, v = bounds
-    h = store.size[1]
+    oy = store.origin[1]
+    lo, hi = y_range or (oy, oy + store.size[1] - 1)
+    check(oy <= lo <= hi < oy + store.size[1], "Invalid world Y range")
+    h = hi - lo + 1
+    stride = h * (2 if wide else 1)
     check(
-        1 <= u - x + 1 <= 512 and 1 <= v - z + 1 <= 512 and (u - x + 1) * (v - z + 1) * h < MAX - MB,
+        1 <= u - x + 1 <= 512 and 1 <= v - z + 1 <= 512 and (u - x + 1) * (v - z + 1) * stride < MAX - MB,
         "Expected a window within 47 MiB and 512x512",
     )
-    check(store.column(x, z) is not None and store.column(u, v) is not None, "Outside map")
+    bx, bz, ex, ez = tile_bounds(store.origin, store.size)
+    check(bx <= x <= u <= ex and bz <= z <= v <= ez, "Outside map")
     width = u - x + 1
-    data = bytearray(width * (v - z + 1) * h)
+    data = bytearray(width * (v - z + 1) * stride)
     for cx, cz in chunks(*bounds):
         for b in range(max(z, cz * 16), min(v + 1, cz * 16 + 16)):
             for a in range(max(x, cx * 16), min(u + 1, cx * 16 + 16)):
-                offset = ((b - z) * width + a - x) * h
-                data[offset : offset + h] = store.column(a, b)
+                offset = ((b - z) * width + a - x) * stride
+                if wide:
+                    column = store.column(a, b, lo - oy, hi - oy + 1)
+                    data[offset : offset + stride] = struct.pack(f">{h}H", *column)
+                else:
+                    data[offset : offset + stride] = store.column(a, b)[lo - oy : hi - oy + 1]
     original = store.meta["settings"]
 
     def inside(p):
-        return x <= p[0] <= u and z <= p[2] <= v
+        return p is not None and x <= p[0] <= u and lo <= p[1] <= hi and z <= p[2] <= v
 
     with tempfile.TemporaryDirectory() as temp:
         src = Path(temp) / "window.nbt"
-        src.write_bytes(compact([u - x + 1, h, v - z + 1], store.palette, data))
+        src.write_bytes(compact([u - x + 1, h, v - z + 1], store.palette, data, wide=wide))
         cfg = Path(temp) / "settings.json"
+        overrides = read(settings_file) if settings_file else {}
+        check(
+            isinstance(overrides, dict)
+            and overrides.get("origin", [x, lo, z]) == [x, lo, z]
+            and overrides.get("id", original["id"]) == original["id"],
+            "Window must keep world coordinates and dimension",
+        )
         dump(
             cfg,
             {
-                "origin": [x, store.origin[1], z],
+                "origin": [x, lo, z],
                 "id": store.meta["id"],
                 "height": original["height"],
                 "looks": original["looks"],
@@ -256,7 +288,8 @@ def window(source, output, bounds):
                 "clearance": {
                     name: box for name, box in original["clearance"].items() if all(inside(p) for p in box)
                 },
+                **overrides,
             },
         )
         result = build(src, output, {"settings": cfg})
-    return {**result, "tileLoads": store.cache.loads, "scope": "local crop only"}
+    return {**result, "origin": [x, lo, z], "tileLoads": store.cache.loads, "scope": "local crop only"}

@@ -22,6 +22,7 @@ from .config import profile
 from .history import History
 from .inspect import diff, inspect_scene
 from .picking import PickMap
+from .preview_sources import TextureBake
 from .project import Document, patch_scene
 from .render import render
 from .state import parse
@@ -41,6 +42,13 @@ EXPECT = {
     }
 }
 LIMIT = {"limit": {"type": "integer", "minimum": 1, "maximum": 128}}
+BAKE = {
+    "bake_textures": {
+        "type": "boolean",
+        "default": False,
+        "description": "Check shape with flat colors first. Set true to bake local textures. Missing states keep their colors.",
+    }
+}
 
 
 def _tool(name, description, args=None, required="", *, writes=False):
@@ -66,6 +74,7 @@ TOOLS = [
         {
             "file": STR,
             "request": {"type": "object"},
+            **BAKE,
             "markers": STR,
             "tag": STR,
             "offset": INT,
@@ -74,6 +83,18 @@ TOOLS = [
         },
         "file request",
         writes=True,
+    ),
+    _tool(
+        "check_playtest",
+        "Re-evaluate recorded movement, gates and limits offline. See manual.playtest. Reads files only.",
+        {"plan": STR, "receipt": STR, "scene": STR, "markers": STR},
+        "plan receipt",
+    ),
+    _tool(
+        "compare_playtests",
+        "Compare two playtest run JSON files with matching endpoints and acceptance rules.",
+        {"before": STR, "after": STR, "max_extra_ticks": INT},
+        "before after",
     ),
     _tool(
         "verify_journey_run",
@@ -173,6 +194,7 @@ TOOLS = [
             "fill_air": BOOL,
             "keep_format": BOOL,
             "preview": BOOL,
+            **BAKE,
             "baseline": STR,
             **STRICT,
         },
@@ -439,15 +461,16 @@ TOOLS = [
     _tool(
         "build_scene",
         "Write NBT, optional worldgen, marker data, manifest and HTML. review also renders PNGs.",
-        {**ID, "review": BOOL, **STRICT},
+        {**ID, "review": BOOL, **BAKE, **STRICT},
         "id",
         writes=True,
     ),
     _tool(
         "render_scene",
-        "Capture a view or several. First PNG is returned inline. Other PNGs are stored locally.",
+        "Capture a view or several. First PNG is returned inline. Use bake_textures after checking shape.",
         {
             **ID,
+            **BAKE,
             "views": {"type": "array", "items": STR, "minItems": 1, "maxItems": 6},
             "night": BOOL,
             "layer": INT,
@@ -528,9 +551,13 @@ class Workspace:
         self.root = Path(root).resolve()
         require(self.root.is_dir(), "MCP root must be a local directory")
         self.catalog, self.assets = profile(settings)
+        self._bake = TextureBake(self.root, self.assets if settings else None)
         self.cache = CompileCache()
         self.scenes = self.safe("scenes")
         self.out = self.safe("out")
+
+    def _preview_assets(self, args):
+        return self._bake if args.get("bake_textures") else ()
 
     def safe(self, path):
         raw = self.root / path
@@ -726,7 +753,9 @@ class Workspace:
                 from .journey import audit_journey
                 from .journey_cli import summary
 
-                result = audit_journey(scene, args["request"], assets=self.assets, output=output)
+                result = audit_journey(
+                    scene, args["request"], assets=self._preview_assets(args), output=output
+                )
                 return summary(result, limit=limit, offset=offset)
             if tool in ("audit_integrity", "audit_states"):
                 from .audit_cli import summary
@@ -767,7 +796,7 @@ class Workspace:
             fill_air=args.get("fill_air", False),
             keep_format=args.get("keep_format", False),
             preview=args.get("preview", False),
-            assets=self.assets,
+            assets=self._preview_assets(args),
             baseline=baseline,
         )
 
@@ -787,6 +816,30 @@ class Workspace:
         strict = args.get("strict", False)
         limit = integer(args.get("limit", 24), 1, 128)
         offset = integer(args.get("offset", 0), 0)
+        if tool in ("check_playtest", "compare_playtests"):
+            from .playtest_review import check_playtest, compare_playtests
+
+            def receipt(key):
+                path = self.safe(args[key])
+                if path.is_dir():
+                    path = self.safe(path / "run.json")
+                require(path.is_file(), "Expected a playtest run.json file", "receipt")
+                return path
+
+            if tool == "compare_playtests":
+                return compare_playtests(
+                    receipt("before"), receipt("after"), max_extra_ticks=args.get("max_extra_ticks")
+                )
+            scene = None
+            if "scene" in args:
+                from .route_cli import open_map
+
+                scene = open_map(
+                    self.safe(args["scene"]),
+                    root=self.root,
+                    markers=self.safe(args["markers"]) if "markers" in args else None,
+                )
+            return check_playtest(self.safe(args["plan"]), receipt("receipt"), scene=scene)
         if tool == "verify_journey_run":
             from .journey_bridge import verify_run
 
@@ -906,7 +959,7 @@ class Workspace:
                 folder,
                 catalog=self.catalog,
                 strict=strict,
-                assets=self.assets,
+                assets=self._preview_assets(args),
                 review=args.get("review", False),
             )
         scene = compile_scene(doc, catalog=self.catalog, strict=strict, cache=self.cache)
@@ -1044,7 +1097,7 @@ class Workspace:
             return render(
                 scene,
                 output,
-                assets=self.assets,
+                assets=self._preview_assets(args),
                 views=views,
                 width=integer(args.get("width", camera.get("width", 960)), 128, 1920),
                 height=integer(args.get("height", camera.get("height", 672)), 128, 1440),
@@ -1087,6 +1140,11 @@ def dispatch(workspace, request):
             return {**envelope, "error": {"code": -32602, "message": "Unknown tool"}}
         try:
             data = {"ok": True, **workspace.call(name, params.get("arguments", {}))}
+            if "bake_textures" in BY_NAME[name]["inputSchema"]["properties"]:
+                preview = data.get("render", data.get("guidance", data))
+                preview.pop("fallback", None)  # Full diagnostics stay in the build manifest.
+                if preview.get("texture_mode") == "shape" and not preview.get("gray"):
+                    preview["texture_hint"] = "色块预览。确认造型后传 bake_textures=true 烘焙本地贴图。"
             content = [{"type": "text", "text": dumps(data)}]
             if name == "render_scene":
                 image = Path(next(iter(data["shots"].values()))).read_bytes()

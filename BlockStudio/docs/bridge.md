@@ -2,6 +2,29 @@
 
 [Agent 操作](API.md) · [场景](scene.md) · [验证记录](verification.md)
 
+## 在编译 Mod 之前使用自定义方块
+
+把下面的声明保存为 `custom.json`。属性值和默认值使用字符串，`color` 提供预览占位色。
+
+```json
+{
+  "eclipse_orrery:orrery_pedestal": {
+    "properties": {"lit": ["false", "true"]},
+    "default": {"lit": "false"},
+    "color": "#A467C1"
+  }
+}
+```
+
+场景可直接使用 `eclipse_orrery:orrery_pedestal[lit=true]`。在独立安装环境执行以下命令。
+
+```sh
+python -m blockstudio validate platform.json --strict --catalog custom.json
+python -m blockstudio build platform.json --strict --catalog custom.json -o out
+```
+
+离线构建会校验属性并把真实 ID 与状态写入 NBT。导入游戏时仍需由宿主 Mod 注册该方块，贴图、碰撞和交互需用真实资源和游戏验证。
+
 ## 本地资源配置
 
 `catalog scan` 将本地 Minecraft 客户端 JAR、Mod、资源包及注册信息整理成 `profile.json`、`catalog.json` 和 `coverage.json`。所有命令从当前项目根目录运行。下列 `$...` 变量指向本机已有输入，需要换成实际位置。`--mods` 是含 JAR 的目录，`--assets` 可重复传入资源根目录、ZIP 或 JAR。每次扫描选用新的输出目录。

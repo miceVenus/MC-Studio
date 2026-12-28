@@ -10,11 +10,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager
+from importlib.util import find_spec
 from pathlib import Path
 
 from .atomic import publish_atomic
+from .browser import choices
 
 HERE = Path(__file__).resolve().parent
 ROOTS = {"vfx": HERE.parent / "VFXStudio", "world": HERE.parent / "WorldStudio"}
@@ -103,21 +106,61 @@ def run_js(studio, action, source, options=None, *, reference=None, timeout=135)
         "options": options or {},
         "reference": reference,
     }
-    filename = HERE / ("capture.cjs" if action == "capture" else "dispatch.cjs")
-    return node_request(filename, task, timeout=timeout)
+    if action != "capture":
+        return node_request(HERE / "dispatch.cjs", task, timeout=timeout)
+    task["browsers"] = choices()
+    backend = os.getenv("MCSTUDIO_CAPTURE", "auto")
+    if backend not in {"auto", "node", "python"}:
+        raise StudioError("MCSTUDIO_CAPTURE must be auto, node or python")
+    if backend == "python":
+        return _python_capture(task, timeout)
+    try:
+        return node_request(HERE / "capture.cjs", task, timeout=timeout)
+    except _BrowserUnavailable as node_error:
+        if backend == "node":
+            raise StudioError(
+                f"{node_error}. Install npm playwright or use MCSTUDIO_CAPTURE=auto"
+            ) from node_error
+        try:
+            return _python_capture(task, timeout)
+        except StudioError as exc:
+            raise StudioError(f"Node Playwright: {node_error}. Python Playwright: {exc}") from exc
+
+
+class _BrowserUnavailable(StudioError):
+    """Only driver discovery or launch can trigger a backend switch."""
+
+
+def node_binary():
+    if node := shutil.which("node"):
+        return node
+    # The Python wheel can also supply Node for the shared validation/simulation engine.
+    spec = find_spec("playwright")
+    if spec and spec.origin:
+        bundled = Path(spec.origin).parent / "driver" / ("node.exe" if os.name == "nt" else "node")
+        if bundled.is_file():
+            return str(bundled)
+    return None
+
+
+def _python_capture(task, timeout):
+    return _request([sys.executable, "-m", "studio_common.capture"], task, HERE.parent, timeout)
 
 
 def node_request(filename, task, *, timeout=135):
-    node = shutil.which("node")
+    node = node_binary()
     if not node:
-        raise StudioError(
-            "Node.js 20+ is required for headless operations. The browser editor runs offline without Node."
-        )
+        error = _BrowserUnavailable if filename.name == "capture.cjs" else StudioError
+        raise error("Install Node.js 20+ or Python Playwright with its bundled Node runtime.")
+    return _request([node, str(filename)], task, HERE, timeout)
+
+
+def _request(command, task, directory, timeout):
     # File data is passed on stdin, never as code, command lines or module names.
     env = {k: v for k, v in os.environ.items() if k.upper() != "NODE_OPTIONS"}
     p = subprocess.run(
-        [node, str(filename)],
-        cwd=HERE,
+        command,
+        cwd=directory,
         input=encode(task).encode("utf-8"),
         capture_output=True,
         timeout=timeout,
@@ -130,6 +173,8 @@ def node_request(filename, task, *, timeout=135):
             p.stderr.decode("utf-8", "replace")[-1500:] or "The simulation did not complete"
         ) from e
     if not reply.get("ok") or p.returncode:
+        if reply.get("code") == "browser_unavailable":
+            raise _BrowserUnavailable(reply["error"])
         if reply.get("file") and reply.get("hint"):
             from .exchange import ExchangeError
 
@@ -211,7 +256,7 @@ def inline_html(studio, doc):
 def renderer_revision(studio):
     """Include capture code and project-specific drawing code. Ignore fixture data unrelated to this scene."""
     base = ROOTS[studio]
-    common = [HERE / item for item in ("core.js", "view.js", "capture.cjs", "ui.js")]
+    common = [HERE / item for item in ("core.js", "view.js", "capture.cjs", "capture-page.js", "ui.js")]
     files = ["engine.js", "renderer.js", "app.js", "presets.js"]
     if studio == "world":
         files.extend(["density.js", "maps.js"])

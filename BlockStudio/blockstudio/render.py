@@ -24,7 +24,7 @@ STANDARD = VIEWS
 
 
 def browser_binary():
-    candidates = [os.getenv("BLOCKSTUDIO_BROWSER")]
+    candidates = [os.getenv("BLOCKSTUDIO_BROWSER"), os.getenv("MCSTUDIO_BROWSER")]
     candidates += [
         shutil.which(name) for name in ("chromium", "chromium-browser", "google-chrome", "chrome", "msedge")
     ]
@@ -81,10 +81,10 @@ def _render(page: str, query, *, timeout=90):
     match = re.search(rb'<pre id="report">([^<]+)</pre>', proc.stdout)
     if not match:
         diag = re.search(rb'<div id="loading"[^>]*>([^<]+)', proc.stdout)
-        detail = (diag[1] if diag else proc.stderr[-500:]).decode("utf8", "replace")
-        raise StudioError(
-            "renderer", "No screenshot returned by the 3D viewer", detail=markup.unescape(detail)
-        )
+        detail = markup.unescape((diag[1] if diag else proc.stderr[-500:]).decode("utf8", "replace"))
+        error = StudioError("renderer", "No screenshot returned by the 3D viewer", detail=detail)
+        error.add_note(f"{Path(cmd[0]).name} exited with code {proc.returncode}\n{detail.strip()}")
+        raise error
     return json.loads(markup.unescape(match[1].decode()))
 
 
@@ -240,6 +240,9 @@ def render(
     require(len(views) * width * height <= 80_000_000, "Reduce screenshot count or resolution", "limit")
     report = {}
     page = html(scene, assets=assets, report=report, clip=clip, group=group)
+    if gray or set(views) == {"clay"}:
+        report["gray"] = True
+        report["texture_hint"] = "灰模视图已启用，材质统计仅表示可用资源。"
     shots = {}
     for view, stem, files in shot_files(scene, page, query):
         for suffix, content in files.items():
@@ -252,7 +255,5 @@ def render(
         "height": height,
         "sidecars": [".camera.json", ".bspick"],
         "static_adapters": report.get("static_adapters", []),
-        "model_states": report["model_states"],
-        "textures": report["textures"],
-        "approximate_states": report["states"] - report["model_states"],
+        **{k: v for k, v in report.items() if k not in ("fallback", "manual_states")},
     }

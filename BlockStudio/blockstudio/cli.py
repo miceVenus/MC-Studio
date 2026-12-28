@@ -335,8 +335,10 @@ def parser():
 
     audit_commands(sub, _profile)
     from .journey_cli import commands as journey_commands
+    from .playtest_cli import commands as playtest_commands
 
     journey_commands(sub, _profile)
+    playtest_commands(sub)
     return root
 
 
@@ -422,6 +424,10 @@ def run(args, *, stdin=None):
         return request(loads(stdin.read()) if args.file == "-" else load(args.file))
     if cmd in ("integrity", "states", "structure"):
         from .audit_cli import command
+
+        return command(args, stdin=stdin)
+    if cmd in ("playtest", "playtest-suite", "playtest-check", "playtest-compare"):
+        from .playtest_cli import command
 
         return command(args, stdin=stdin)
     if cmd in ("journey", "journey-run", "journey-check"):

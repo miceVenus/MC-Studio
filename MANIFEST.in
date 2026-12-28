@@ -1,5 +1,5 @@
 include .editorconfig .gitattributes .gitignore package.json CONTRIBUTING.md SECURITY.md
-include tests/test_mcstudio.py tools/test.py
+include CHANGELOG.md tests/test_mcstudio.py tools/test.py
 include BlockStudio/README.md EntityStudio/README.md BattleStudio/README.md GameBridge/README.md
 include VFXStudio/README.md WorldStudio/README.md studio_common/README.md
 recursive-include docs *.md

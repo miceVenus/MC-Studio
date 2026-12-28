@@ -10,7 +10,7 @@ from .project import MB, ROOTS, StudioError, node_request, read, save
 ACTIONS = {
     "vfx": {
         "visibility": "Check vfx-sight/1 first-person warning captures, compare synchronized on/off/on frames, export interactive local evidence. Requires JDK 21.",
-        "player": "Generate an embeddable NeoForge 1.21.1 Java player, VFX1 clip, telegraphs and optional EntityStudio socket adapter.",
+        "player": "Export one NeoForge 1.21.1 player for a vfx/1 scene, a key-to-scene catalog or a vfx-player-pack/1 JSON with clips [{key, source}]. Includes telegraphs and optional EntityStudio sockets.",
         "link": "Verify interface.zip. Optional clip, stage and tick yield ordered FX, sockets and world-space contacts.",
         "pack": "Bake an EntityStudio exchange package and optional editor.json into a new runtime directory.",
         "streams": "Build a vfx-flow-project/1 against verified placements. Return a new runtime directory.",
@@ -20,8 +20,12 @@ ACTIONS = {
         "photon_build": "Export vfx-photon/1, vfx-photon-pack/1, .fx or .fxproj to new assets and projects folders with SHA-256 manifest.",
     },
     "world": {
+        "atlas": "Build world-tiles/2 from NFM1, author JSON with raw uint16 data or fixed NBT. Optional metadata + raw resolve NFM templates. Writes overview.html.",
+        "voxel": "Inspect an atlas revision. Use at=[x,y,z] for a world voxel or sight=ID for a registered sight line.",
+        "edit": "Move, set or fill atlas cells in world coordinates. Supply edits JSON or options.patch with ops. Omit output to preview affected chunks and tests. Saving needs expect and a sibling JSON path.",
+        "export_atlas": "Publish an atlas as a lossless NFM or little-endian RAW + JSON in a new directory.",
         "partition": "Partition compact map NBT into compressed 16x16 tiles. Optional settings JSON and previous tile index.",
-        "window": "Load only a bounded inclusive [x0,z0,x1,z1] window from world-tiles/1. Export a detailed offline slice viewer.",
+        "window": "Read an inclusive [x0,z0,x1,z1] crop from world-tiles/1 or /2. Optional y_range and local settings. Export an offline slice viewer.",
         "diff": "Check a world-readback/1 manifest against a world-designs/1 catalog, structures, routes, liquid and occupancy rules. Optional previous diff report.",
         "fixed": "Import a compact ZXY palette .nbt, inspect 3D components, placements and anchors, export dimension data and an offline slice viewer.",
         "source": "Verify web-grid-source/1 and its grid. Reject a wrong seed, dimension or hash and preserve missing columns.",
@@ -31,6 +35,9 @@ ACTIONS = {
 }
 # These names are top-level, operator-selected paths. Everything in options is data only.
 FILES = {
+    "atlas": ("raw", "metadata", "settings", "checks"),
+    "edit": ("edits", "checks"),
+    "window": ("settings",),
     "link": ("editor",),
     "pack": ("editor",),
     "plan": ("structure", "terrain", "receipt"),
@@ -38,6 +45,8 @@ FILES = {
 }
 FILES.update(partition=("settings", "previous"), diff=("design", "previous"))
 DIRECTORIES = {
+    "atlas",
+    "export_atlas",
     "plan",
     "pack",
     "streams",
@@ -52,8 +61,18 @@ DIRECTORIES = {
 
 
 def arguments(parser, verb):
+    if verb == "voxel":
+        parser.add_argument("--at", type=int, nargs=3)
+        parser.add_argument("--sight")
+    if verb == "edit":
+        parser.add_argument("--expect")
+        parser.add_argument("--layout", action="store_true")
+        parser.add_argument("--trace", action="store_true")
+    if verb == "export_atlas":
+        parser.add_argument("--kind", choices=("nfm", "raw"))
     if verb == "window":
         parser.add_argument("--bounds", type=int, nargs=4, required=True)
+        parser.add_argument("--y-range", type=int, nargs=2)
     if verb == "player":
         parser.add_argument("--package")
         parser.add_argument("--sync-track")
@@ -166,6 +185,18 @@ def dispatch(studio, verb, source, output, options, files):
         from VFXStudio.sight import evaluate
 
         return evaluate(source, output)
+    if verb == "atlas":
+        from WorldStudio.atlas import create
+
+        return create(source, output, paths)
+    if verb == "edit":
+        from WorldStudio.atlas_edit import edit
+
+        return edit(source, output, paths, **options)
+    if verb == "export_atlas":
+        from WorldStudio.atlas import Atlas
+
+        return Atlas(source).export(output, **options)
     if verb == "partition":
         from WorldStudio.regions import partition
 
@@ -173,7 +204,7 @@ def dispatch(studio, verb, source, output, options, files):
     if verb == "window":
         from WorldStudio.regions import window
 
-        return window(source, output, options["bounds"])
+        return window(source, output, **options, settings_file=paths.get("settings"))
     if verb == "diff":
         from WorldStudio.readback import audit
 
@@ -190,7 +221,11 @@ def dispatch(studio, verb, source, output, options, files):
         from VFXStudio.photon import dispatch as photon
 
         return photon(verb, source, output, options)
-    if verb in {"link", "pack"}:
+    if verb == "voxel":
+        from WorldStudio.atlas import Atlas
+
+        result = Atlas(source).inspect(**options)
+    elif verb in {"link", "pack"}:
         result = _link(verb, source, output, paths, options)
     elif verb == "streams":
         from VFXStudio.paths import build

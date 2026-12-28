@@ -1,0 +1,21 @@
+name: 原版近战追击
+description: 在隔离的平地实验场测试真实玩家持剑追击尸壳。
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 20}
+  - equip: minecraft:diamond_sword
+  - wait: 8
+  - spawn: {id: boss, type: minecraft:husk, pos: [0, 0, 7], ai: true}
+  - wait: 4
+  - bot:
+      target: boss
+      style: melee
+      level: expert
+      timeout: 240
+      seed: 771
+      combat: {aim_error: 0, preferred_distance: 2.4}
+  - assert: {last.outcome: win, last.released: true, last.meleeClicks: {gt: 0}}

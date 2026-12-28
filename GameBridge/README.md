@@ -8,6 +8,10 @@
 
 [生存建档和快照分支](WORLDS.md) · [实验脚本与真实输入](EXPERIMENTS.md) · [同屏性能基准](BENCHMARK.md)
 
+[Tick 加速、事件停表和任务报告](TICKS.md) · [原版 YAML 样例](examples/sprint.yaml)
+
+[WorldStudio 增量复拍与 BlockStudio 实走](REVIEW.md) · [离线协议检查](tests/test_world_review.py)
+
 ## 单独使用
 
 在`GameBridge/` 目录，用 Python 3.11 或更高版本创建项目环境。以下命令可在没有游戏的机器上检查 [实验样例](examples/expedition.yaml)。
@@ -74,8 +78,15 @@ python GameBridge --name demo paste template=BattleStudio/scenarios/altar.nbt 'p
 
 - `trace` 为每次跟踪发放独立 traceId，记录 seq、session、world、dimension、tick、gameTime 和 monotonicNs。`tick` 从该次追踪起点计，实体施法刻见 `timeline.data.frame`，原动作刻见 `timeline.data.cue.tick`。
 - `step ticks=20` 使用冻结步进，`step ticks=20 continuous=true` 连续运行指定时长后自动冻结。连续模式使用本机集成服务器，测量包含同 JVM 内的包投递与客户端调度。`resume` 会持续运行直至 `freeze`。
+- `step 6500 speed=max` 让服务端逐刻尽快跑完，`step 6000 speed=10 until=death` 会在首次死亡事件所在刻结束时停下。用 `speed status` 查看进度，`speed cancel` 取消。返回实际刻数、耗时和速率恢复结果。真实输入与帧率测试请保持原速。参见[时间控制](TICKS.md)。
 - `photo name=... frame=N` 指定尚未到达的桥接帧。`sync` 可按角色名等待指定的实体动作帧与实际渲染帧，`waitFor` 在当前追踪中匹配已发生的客户端事件后取下一张符合条件的画面。精确取首次提交画面要在 `trace` 里声明 `captureEvents=["vfx.rendered"]`，追踪文件中的 `client.frame` 关联同帧的所有 `matches`。这与等待观测后另行截图的语义不同。
 - 用 `plugin` 传 `plugin=vfxstudio action=status` 等字段。服务端 IMC 为 `lab.v1`，另有 `lab.client.v1` 和 `lab.capabilities.v1`。支持 `client=true` 的动作在客户端主线程执行。实际绘制请在渲染回调中上报。完整请求和负例见 [check_vfx.py](examples/check_vfx.py)。单观察者，不能据此判断远程玩家或多客户端效果。
+
+## 关卡实走与地图复拍
+
+BlockStudio 可以用 `settings autoJump=false` 关闭自动跳跃，从 `observe.player` 获取真实起跳累计次数 `jumpCount`、水平碰撞 `horizontalCollision` 和顶头碰撞 `headCollision`。验收时对比起止计数，结束后恢复原有设置。
+
+WorldStudio 的 `world-review/1` 可以直接从目录或交接 ZIP 读取。用 `python GameBridge check-review <交接包> --check rise.lamp` 做离线检查。需要实机写入时，用 `world-review` 显式指定新建隔离会话和种子。工具批量核对旧方块，复拍修改前、修改后和回滚后的同一机位，核对客户端网格与光照，并保留逐格回执。具体命令、限制和失败恢复见[联调指南](REVIEW.md)。
 
 ## 地形与大场地
 

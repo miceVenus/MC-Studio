@@ -10,14 +10,19 @@ from .compiler import NODE_FIELDS, TOP_FIELDS
 from .templates import import_template
 
 
+def profile_paths(filename):
+    root = Path(filename).resolve().parent
+    options = mapping(load(filename), "profile")
+    keys(options, "catalog assets")
+    catalog = root / options["catalog"] if options.get("catalog") else None
+    return catalog, [root / p for p in items(options.get("assets", []))]
+
+
 def profile(filename=None, *, catalog=None, assets=()):
-    options = {}
     if filename:
-        root = Path(filename).resolve().parent
-        options = mapping(load(filename), "profile")
-        keys(options, "catalog assets")
-        catalog = catalog or (root / options["catalog"] if options.get("catalog") else None)
-        assets = [root / p for p in items(options.get("assets", []))] + list(assets or ())
+        default, paths = profile_paths(filename)
+        catalog = catalog or default
+        assets = paths + list(assets or ())
     return Catalog.read(catalog), list(assets or ())
 
 

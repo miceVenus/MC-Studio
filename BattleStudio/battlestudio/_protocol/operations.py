@@ -6,6 +6,10 @@ Reject missing and misspelled fields before a request reaches the simulation.
 
 from __future__ import annotations
 
+import math
+import re
+import sys
+
 FIELDS = {
     "help": ("", ""),
     "dimension": ("", "action dimension pos yaw pitch anchor"),
@@ -23,7 +27,8 @@ FIELDS = {
     "reset": ("", "style"),
     "save": ("", ""),
     "stop": ("", ""),
-    "step": ("ticks", "until continuous inputs"),
+    "step": ("ticks", "until continuous inputs speed mode tps timeout background scope"),
+    "speed": ("action", "jobId"),
     "time": ("value", ""),
     "weather": ("rain", "thunder"),
     "spawn": ("id type pos", "yaw pitch ai checkSpace"),
@@ -35,12 +40,12 @@ FIELDS = {
     "remove": ("id", ""),
     "inspect": ("", "id"),
     "entity": ("", "id uuid type tag name range persistent saved limit client"),
-    "settings": ("", "particles hud"),
+    "settings": ("", "particles hud autoJump"),
     "list": ("", "type range"),
     "block": ("pos", "type properties"),
     "camera": (
         "",
-        "mode pos look yaw pitch fov frames follow offset boxes paths rays hud",
+        "mode pos worldPos look yaw pitch fov frames follow offset boxes paths rays hud",
     ),
     "photo": ("name", "frames frame observer timeoutFrames sync waitFor terrain"),
     "trace": ("", "name every stop captureEvents captureLimit"),
@@ -84,8 +89,9 @@ LAYOUT_KEY = "session instanceId layoutSha256 revision"
 LAYOUTS = {
     "begin": (
         "instanceId layoutSha256 revision markerSha256 dimension",
-        "origin policy seed",
+        "origin policy seed changes session",
     ),
+    "check": ("session dimension seed cells", ""),
     "status": ("", ""),
     "inspect": (LAYOUT_KEY + " pos", ""),
     **{k: (LAYOUT_KEY, "batch") for k in ("next", "retry", "reset")},
@@ -102,6 +108,18 @@ STUDIO = {
     "observe": ("id", ""),
     "boss": ("id", ""),
     "placement": ("pos type", ""),
+}
+
+
+EXAMPLES = {
+    "weather": {"rain": False, "thunder": False},
+    "block": {"pos": [0, 0, 0]},
+    "photo": {"name": "arena", "frames": 1},
+}
+NOTES = {
+    "weather": "Supply rain as a boolean, including when clearing the weather.",
+    "block": "Read with pos only. Omit action. Supplying type writes a block.",
+    "photo": "Read the PNG path from file. MCP lab_photo generates name automatically.",
 }
 
 
@@ -122,6 +140,20 @@ def describe():
             "block": "integer [x,y,z] in [-22..22, -3..16, -22..22]",
         },
         "commands": table(FIELDS),
+        "examples": EXAMPLES,
+        "notes": NOTES,
+        "speed": {
+            "modes": ["normal", "rate", "sprint", "slow"],
+            "scope": "server",
+            "units": "speed is a multiple of 20 TPS or max, timeout is wall seconds",
+            "actions": ["status", "cancel"],
+            "conditions": sorted(STEP_FIELDS),
+            "eventFilters": ["event", "type", "actor", "uuid", "dimension", "data"],
+            "conditionPosition": "absolute block coordinates in the current dimension",
+            "background": True,
+            "clientSynchronized": False,
+            "maxTicks": 2_400_000,
+        },
         "act": table(ACTIONS),
         "region": table(REGIONS),
         "plugin.entitystudio": table(STUDIO),
@@ -156,10 +188,20 @@ def check_fields(op, args):
         must.update(more.split())
         allowed.update(must)
         allowed.update(options.split())
-    if missing := must - args.keys():
-        raise ValueError(f"{op} missing {sorted(missing)}")
-    if "*" not in allowed and (extra := args.keys() - allowed):
-        raise ValueError(f"{op} unknown arguments {sorted(extra)}")
+    missing = must - args.keys()
+    extra = args.keys() - allowed if "*" not in allowed else set()
+    if missing or extra:
+        details = []
+        if missing:
+            details.append(f"missing {sorted(missing)}")
+        if extra:
+            details.append(f"unknown arguments {sorted(extra)}")
+        details.append("allowed " + str(sorted(allowed)))
+        if op in EXAMPLES:
+            import json
+
+            details.extend((NOTES[op].rstrip("."), "Example " + json.dumps(EXAMPLES[op])))
+        raise ValueError(op + " " + ". ".join(details))
     if (
         op == "act"
         and args["action"] == "interact"
@@ -215,11 +257,16 @@ def check_fields(op, args):
                 raise ValueError("trace stop takes no other fields")
         elif "name" not in args:
             raise ValueError("A trace needs a new name")
+    if op == "settings" and "autoJump" in args and type(args["autoJump"]) is not bool:
+        raise ValueError("autoJump must be a boolean")
     if op == "camera":
+        if "worldPos" in args and set(args) & {"pos", "look", "follow"}:
+            raise ValueError("Use worldPos with yaw and pitch only")
         if "offset" in args and "follow" not in args:
             raise ValueError("offset requires follow")
         if args.get("mode", "free") != "free" and set(args) & {
             "pos",
+            "worldPos",
             "offset",
             "look",
             "yaw",
@@ -234,6 +281,8 @@ def check_fields(op, args):
         and not isinstance(args["continuous"], bool)
     ):
         raise ValueError("continuous must be boolean")
+    if op == "step":
+        check_step(args)
     if op == "step" and "inputs" in args:
         if not args.get("continuous"):
             raise ValueError("Scheduled inputs require continuous=true")
@@ -252,11 +301,121 @@ def check_fields(op, args):
                 raise ValueError("Invalid or duplicate input offset")
             offsets.add(tick)
             check_fields("input", {k: v for k, v in item.items() if k != "at"})
-    if op == "step" and "until" in args:
-        names = args["until"]
-        if (
-            not isinstance(names, list)
-            or not names
-            or not all(isinstance(x, str) and x for x in names)
+    if op == "speed":
+        if args["action"] not in ("status", "cancel"):
+            raise ValueError("Expected speed status or cancel")
+        if "jobId" in args and not (
+            isinstance(args["jobId"], str) and re.fullmatch("[0-9a-f]{32}", args["jobId"])
         ):
-            raise ValueError("until needs a non-empty list of event names")
+            raise ValueError("Invalid step job ID")
+
+
+NUMERIC_FIELDS = {"tick", "gameTime", "dayTime", "elapsedTicks", "health", "healthRatio", "entityCount"}
+STEP_FIELDS = NUMERIC_FIELDS | {"block", "weather", "alive"}
+SPEED_FIELDS = {"speed", "mode", "tps", "timeout"}
+
+
+def _number(value):
+    return (type(value) is float and math.isfinite(value)) or (
+        type(value) is int and abs(value) <= sys.float_info.max
+    )
+
+
+def _target(row):
+    if isinstance(row, str):
+        row = {"event": row}
+    if not isinstance(row, dict):
+        raise ValueError("Expected an event name or step condition")
+    for key in ("type", "dimension"):
+        if key in row and not re.fullmatch("[a-z0-9_.-]+:[a-z0-9_./-]+", str(row[key])):
+            raise ValueError("Expected a namespaced " + key)
+    if "actor" in row and not (
+        isinstance(row["actor"], str) and re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}", row["actor"])
+    ):
+        raise ValueError("Invalid actor name")
+    if "uuid" in row and not re.fullmatch("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", str(row["uuid"])):
+        raise ValueError("Expected a lowercase entity UUID")
+    if "event" in row:
+        if (
+            not isinstance(row["event"], str)
+            or not re.fullmatch("[A-Za-z0-9_.-]{1,80}", row["event"])
+            or set(row) - {"event", "actor", "type", "dimension", "uuid", "data"}
+            or not isinstance(row.get("data", {}), dict)
+        ):
+            raise ValueError("Invalid step event filter")
+        return
+    field = row.get("field")
+    value = row.get("value")
+    if not isinstance(field, str) or field not in STEP_FIELDS:
+        raise ValueError("Unknown step condition field")
+    allowed = {"field", "value", "compare", "dimension"}
+    compares = {"eq", "ne"}
+    if field in NUMERIC_FIELDS:
+        compares.update(("ge", "le", "gt", "lt"))
+        if not _number(value):
+            raise ValueError("Expected a finite numeric condition")
+    if field in ("health", "healthRatio", "alive"):
+        allowed.update(("actor", "uuid"))
+        if ("actor" in row) == ("uuid" in row) or (field == "alive" and type(value) is not bool):
+            raise ValueError("Choose one actor or UUID and a compatible value")
+    if field == "weather" and value not in ("rain", "thunder", "clear"):
+        raise ValueError("Expected rain, thunder or clear")
+    if field == "entityCount":
+        allowed.add("type")
+        if "type" not in row:
+            raise ValueError("entityCount requires a type")
+    if field == "block":
+        allowed.add("pos")
+        p = row.get("pos")
+        if not (
+            isinstance(p, list)
+            and len(p) == 3
+            and all(type(n) is int and abs(n) <= 30_000_000 for n in p)
+            and isinstance(value, str)
+            and value
+        ):
+            raise ValueError("Expected integer world pos and block state value")
+    compare = row.get("compare", "eq")
+    if set(row) - allowed or not isinstance(compare, str) or compare not in compares:
+        raise ValueError("Invalid step condition arguments or comparison")
+
+
+def check_step(args):
+    managed = bool(SPEED_FIELDS & args.keys() or args.get("background"))
+    limit = 2_400_000 if managed else 36_000
+    if type(args["ticks"]) is not int or not 1 <= args["ticks"] <= limit:
+        raise ValueError(f"step ticks must be in 1..{limit}")
+    if type(args.get("background", False)) is not bool or args.get("scope", "server") != "server":
+        raise ValueError("Expected a boolean background and scope=server")
+    if managed and (args.get("continuous") or "inputs" in args):
+        raise ValueError("Time control is server-only. Use ordinary continuous steps for client input")
+    if "timeout" in args and not (_number(args["timeout"]) and 0.001 <= args["timeout"] <= 10_000_000):
+        raise ValueError("Expected a wall timeout in seconds from 0.001 to 10000000")
+    if "speed" in args and ("mode" in args or "tps" in args):
+        raise ValueError("Choose speed or mode/tps")
+    speed = args.get("speed", args.get("mode", "rate" if "tps" in args else "normal"))
+    if "speed" in args and _number(speed):
+        if not 0.05 <= speed <= 500:
+            raise ValueError("speed must be 0.05..500 times normal")
+    elif speed in ("rate", "slow"):
+        rate = args.get("tps", 5 if speed == "slow" else None)
+        if not _number(rate) or not 1 <= rate <= 10_000 or (speed == "slow" and rate >= 20):
+            raise ValueError("Expected 1..10000 TPS, below 20 for slow")
+    elif speed not in ("normal", "sprint", "max") or "tps" in args:
+        raise ValueError("Expected speed=max, a multiplier, or mode=normal, rate, slow or sprint")
+    if "until" in args:
+        raw = args["until"]
+        rows = raw if isinstance(raw, list) else [raw]
+        if not 1 <= len(rows) <= 64:
+            raise ValueError("Expected 1..64 step conditions")
+        for row in rows:
+            _target(row)
+
+
+def step_timeout(args):
+    """Keep the transport alive through the server deadline and cleanup."""
+    if "timeout" in args:
+        return args["timeout"] + 10
+    speed = args.get("speed")
+    tps = 20 * speed if _number(speed) else args.get("tps", 5 if args.get("mode", speed) == "slow" else 20)
+    return max(30, 5 + args["ticks"] * 2.2 / min(20, tps)) + 10

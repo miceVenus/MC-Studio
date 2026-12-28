@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "entitystudio/_standalone/LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["Pillow>=10","imageio-ffmpeg>=0.5","playwright>=1.49"]
+dependencies = ["Pillow>=10","imageio-ffmpeg>=0.5","playwright>=1.49","PyYAML>=6.0.2,<7"]
 
 [project.scripts]
 entitystudio = "entitystudio.cli:main"

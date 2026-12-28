@@ -164,6 +164,9 @@ public final class Telemetry {
                "subtitle",shown(gui,"titleTime")?text(gui,"subtitle"):"","tip",shown(gui,"overlayMessageTime")?text(gui,"overlayMessageString"):""));
         result.add("performance",obj("fps",mc.getFps(),"mspt",server.get("mspt"),"tps",server.get("tps"),
                "frozen",server.get("frozen"),"entities",server.get("entities"),"sampling",server.get("sampling")));
+        var clock=mc.level.tickRateManager();
+        result.add("clientClock",obj("frozen",clock.isFrozen(),"pendingSteps",clock.frozenTicksToRun(),
+                "simulationRate",clock.tickrate(),"running",clock.runsNormally()));
         var track=field(mc.getMusicManager(),"currentMusic");
         result.addProperty("particles",lower(mc.options.particles().get()));
         result.add("music",obj("requested",requested,"selected",selected,"playing",current,"changedAtGameTime",switchedAt,

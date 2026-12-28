@@ -11,7 +11,7 @@ import zlib
 from pathlib import Path
 
 from studio_common.project import read, save, sha
-from VFXStudio import Project
+from VFXStudio import Project, player
 from VFXStudio.sight import evaluate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,6 +88,24 @@ class JavaIntegration(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.out = Path(temp.name)
 
+    def test_minecraft_yaw(self):
+        subprocess.run(
+            [
+                binary("javac"),
+                "--release",
+                "21",
+                "-encoding",
+                "UTF-8",
+                "-d",
+                self.out,
+                ROOT / "VFXStudio/embed/Telegraph.java",
+                ROOT / "studio_common/tests/TelegraphCheck.java",
+            ],
+            timeout=60,
+            check=True,
+        )
+        subprocess.run([binary("java"), "-cp", self.out, "TelegraphCheck"], timeout=30, check=True)
+
     def test_reader(self):
         clip = self.out / "bloom.vfxclip"
         Project.example(preset="garden").bake(clip, substeps=2)
@@ -109,6 +127,42 @@ class JavaIntegration(unittest.TestCase):
         subprocess.run(
             [binary("java"), "-cp", self.out, "ClipCheck", clip], capture_output=True, timeout=60, check=True
         )
+
+    def test_generated_catalog(self):
+        bloom = Project.example(preset="garden").doc | {"id": "test:boss/bloom"}
+        gate = Project.example(preset="portal").doc | {"id": "test:gate"}
+        rows = [
+            dict(key="bloom", source=bloom, sync_track="shock", event_ticks=40),
+            dict(key="gate", source=gate, substeps=2),
+        ]
+        pack = self.out / "pack"
+        player.build(
+            {"format": "vfx-player-pack/1", "clips": rows, "default": "gate"},
+            pack,
+            package="test.fx",
+            substeps=1,
+        )
+        sources = pack / "src/main/java/test/fx"
+        resources = pack / "src/main/resources"
+        subprocess.run(
+            [
+                binary("javac"),
+                "--release",
+                "21",
+                "-encoding",
+                "UTF-8",
+                "-d",
+                self.out,
+                sources / "VfxClip.java",
+                sources / "EventClock.java",
+                sources / "VfxCatalog.java",
+                ROOT / "studio_common/tests/CatalogCheck.java",
+            ],
+            timeout=60,
+            check=True,
+        )
+        cp = os.pathsep.join(map(str, [self.out, resources]))
+        subprocess.run([binary("java"), "-ea", "-cp", cp, "CatalogCheck", resources], timeout=60, check=True)
 
     def test_visibility(self):
         evidence(self.out)

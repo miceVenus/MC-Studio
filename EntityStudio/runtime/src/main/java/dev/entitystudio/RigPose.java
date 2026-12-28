@@ -1,6 +1,7 @@
 package dev.entitystudio;
 
 import java.util.*;
+import java.util.function.DoubleFunction;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
 
@@ -178,6 +179,10 @@ public final class RigPose {
     }
     /** A sweep is a union of capsules along a sub-tick polyline at the current entity transform. */
     public Optional<Region> region(String name) {
+        return region(name,null);
+    }
+    /** Supply historical world poses at authored ticks for a moving cast. No entity mutation. */
+    public Optional<Region> region(String name, DoubleFunction<RigPose> history) {
         var shape=Objects.requireNonNull(def.volumes().get(name),"Unknown region "+name).atRadius(attackRadius);
         if (!shape.active(clip,tick)) return Optional.empty();
         var end=socket(shape.socket());
@@ -188,7 +193,11 @@ public final class RigPose {
             float yaw=(float)Math.toDegrees(Math.atan2(-root.forward.x,root.forward.z));
             for(int i=0;i<steps;i++) {
                 double t=start+(tick-start)*i/steps;
-                var frame=new RigPose(def,clip,t,root.position,yaw,aim.position);
+                var frame=history==null ? new RigPose(def,clip,t,root.position,yaw,aim.position)
+                                        : Objects.requireNonNull(history.apply(t),"Missing historical pose");
+                if (frame.def!=def || !clip.equals(frame.clip) || !Double.isFinite(frame.tick)
+                        || Math.abs(frame.tick-t)>1e-6)
+                    throw new IllegalArgumentException("Mismatched definition, clip or authored tick");
                 path.add(frame.socket(shape.socket()).position);
             }
             path.add(end.position);

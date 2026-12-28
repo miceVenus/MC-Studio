@@ -22,6 +22,7 @@ from .plans import (
     load_document,
     load_plan,
     need,
+    step_options,
     valid_pos,
     validate,
     validate_wait,
@@ -119,15 +120,16 @@ def replay(b, path):
             item.get("op") in ("input", "step"),
             "Only input and step events can be replayed",
         )
+        need(not item.get("background"), "Replay requires synchronous steps")
         check_fields(item["op"], {k: v for k, v in item.items() if k != "op"})
     try:
-        return {
-            "ok": True,
-            "outputs": [
-                b.call(row["op"], **{k: v for k, v in row.items() if k != "op"})
-                for row in cmds
-            ],
-        }
+        outputs = []
+        for row in cmds:
+            result = b.call(row["op"], **{k: v for k, v in row.items() if k != "op"})
+            outputs.append(result)
+            if result.get("ok") is False:
+                return {"ok": False, "outputs": outputs, "failedIndex": len(outputs) - 1}
+        return {"ok": True, "outputs": outputs}
     finally:
         b.call("input", action="clear")
 
@@ -159,6 +161,7 @@ class Experiment:
             status["profile"] == "minimal" and status["level"].startswith("GB_"),
             "Requires an isolated GameBridge session",
         )
+        need(not status.get("activeStep"), "Finish the active step before starting an experiment")
         need(
             not (self.b.last_receipt or {}).get("traceId"),
             "Stop the current trace before starting an experiment",
@@ -372,12 +375,19 @@ class Experiment:
             "camera",
         ):
             for key in ("target", "follow", "source", "id"):
-                if isinstance(args.get(key), str) and args[key] in self.plan.get(
-                    "targets", {}
-                ):
+                if isinstance(args.get(key), str) and args[key] in self.plan.get("targets", {}):
                     args[key] = self.target(args[key])
         if k == "step" and "inputs" in args:
             args["inputs"] = [self.references("input", item) for item in args["inputs"]]
+        if k == "step" and "until" in args:
+            raw = args["until"]
+            rows = raw if isinstance(raw, list) else [raw]
+            resolved = []
+            for item in rows:
+                if isinstance(item, dict) and item.get("actor") in self.plan.get("targets", {}):
+                    item = {**item, "actor": self.target(item["actor"])}
+                resolved.append(item)
+            args["until"] = resolved
         return args
 
     def action(self, k, v):
@@ -398,6 +408,13 @@ class Experiment:
             return {"seq": self.cursors[v]}
         if k == "events":
             return self.events(v)
+        if k in ("step", "accelerate"):
+            params = self.references("step", step_options(k, v))
+            result = b.call("step", **params)
+            if result.get("ok") is False:
+                self.report["steps"][-1]["result"] = result
+                raise ValueError(f"{k}: {result.get('error') or result['stopReason']}")
+            return result
         if k in DIRECT:
             return b.call(k, **self.references(k, v))
         if k == "teleport":

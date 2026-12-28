@@ -135,6 +135,8 @@ print(g["blind_spans"], g["warnings"])
 
 ## GameBridge 实机核验
 
+需要验证整段只按 W、统计碰撞或比较两版通行体验时，把这里生成的 `gamebridge.json` 交给 [playtest](playtest.md)。下文的 `journey-run` 面向混合路线，遇到高差可主动按跳跃键。
+
 `gamebridge.json` 的格式为 `blockstudio.gamebridge-route/1`。每个节点包含 `index`、整数方块或站立面 `world`、连续位置 `feet`、`mode`、`kind`、`action` 及换乘信息。X、Z 加 0.5，倒置锚点 Y 减去身高。从第二节点给出进入时参考角度 `aim`。仅执行时需要独立安装 GameBridge Python 包，需可导入 `gamebridge.client.Bridge`。安装 BlockStudio 或生成路线均不会自动启动游戏。
 
 ```powershell

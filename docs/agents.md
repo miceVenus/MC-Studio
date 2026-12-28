@@ -1,6 +1,30 @@
 # Agent 调用指南
 
-[返回总览](../README.md)
+[返回总览](../README.md) · [创作到验收](acceptance.md)
+
+## 先查能力和参数
+
+没有 MCP 连接时，命令行也能离线查询。下面的查询只读取工具定义，不创建工程、启动游戏或修改场景。
+
+```sh
+mcstudio guide
+mcstudio guide block
+mcstudio guide entity_check
+mcstudio guide fixtures
+mcstudio guide player --modules vfx
+```
+
+无参数时返回模块和专题。传模块名可查看推荐步骤和工具列表，传工具名可查看实时 `inputSchema` 和常用示例。统一 MCP 默认提供只读工具 `mcstudio_guide`，参数如 `{"topic":"catalog"}`。显式指定 `--modules` 时默认保留原工具清单，加 `--guide` 可启用仅列出所选模块的指南。全量服务也可用 `--no-guide` 关闭。
+
+| 想做什么 | MCP 调用与注意事项 |
+| --- | --- |
+| 检查模型 | `entity_check` 接受 `{"id":"crystal_crab"}`，使用实体 ID |
+| 让实验场停雨 | `lab_command` 传 `{"op":"weather","args":{"rain":false,"thunder":false}}`，会修改实机天气 |
+| 读取方块 | `lab_command` 传 `{"op":"block","args":{"pos":[0,0,0]}}`，省略 `action`，传入 `type` 会写入方块 |
+| 保存实机图 | `lab_photo` 传 `{"frames":1}`，在返回的 JSON 中读 `file`。直接使用 GameBridge 的 `photo` 时另传 `name` |
+| 写 JSON 战斗套件 | `mcstudio guide fixtures` 给出带断言的样例。套件用 `fixtures`，用例在 `setup` 引用名称，每例自动重置 |
+
+工具入参不符合已声明的字段、类型或枚举时，统一服务会给出 `isError` 和可读提示。可从 `structuredContent.error` 取出 `issues` 和可用的 `example`。操作细节和场景校验仍由对应 Studio 解释。未开放的工具返回 JSON-RPC `-32602`。
 
 ## 一个 MCP 服务
 

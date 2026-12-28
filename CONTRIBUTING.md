@@ -18,7 +18,11 @@ python tools/check_source.py
 
 [源码检查](tools/check_source.py) 在 Git 仓库中核对暂存区内的许可证、文档链接、二进制文件摘要和本机路径。请先暂存准备提交的文件。直接下载的源码 ZIP 不含 Git 索引，可跳过此项。
 
-自动导出 PNG 或运行编辑器回归需要 Node.js 版 Playwright。在源码根目录安装开发依赖。Windows 上若已安装 Edge 或 Chrome，可先使用已有浏览器。其他环境可安装 Playwright 配套的 Chromium。
+运行 `mcstudio doctor` 可检查 Python 依赖、Node 来源、两套 Playwright、JDK 21 和 Gradle Wrapper。可选依赖缺失时会给出建议。`mcstudio doctor --check-browser` 还会在本地实际渲染一帧，截图失败时返回非零退出码。
+
+VFX 和 World 的 PNG、分镜、像素探测和比较共用页面脚本。默认 `MCSTUDIO_CAPTURE=auto`，找不到 Node 侧 Playwright 或无法启动浏览器时尝试 Python 驱动。场景和绘制错误直接返回。设置 `python` 或 `node` 可单独验证一种驱动。可用 `MCSTUDIO_BROWSER` 指向浏览器可执行文件，BlockStudio 和 EntityStudio 优先使用各自的 `BLOCKSTUDIO_BROWSER` 和 `ENTITYSTUDIO_BROWSER`。
+
+运行 JavaScript 编辑器回归需要 Node.js 版 Playwright。在源码根目录安装开发依赖。Windows 上若已安装 Edge 或 Chrome，可先使用已有浏览器。其他环境可安装 Playwright 配套的 Chromium。
 
 ```sh
 npm install

@@ -46,6 +46,8 @@ final class ClientView {
     private Vec3 position=ORIGIN.add(7,4,8);
     private final Queue<Capture> captures=new ArrayDeque<>();
     private volatile long frames;
+    private double worldFov;
+    private long worldFovFrame=-1;
     private boolean drawing;
     private float fraction;
     private String autoScope;
@@ -61,7 +63,9 @@ final class ClientView {
     private static final class TerrainGate {
         final int radius,minimum,hold;
         int stable,last=-1;
-        TerrainGate(JsonObject args){
+        final ReviewFrame review;
+        TerrainGate(JsonObject args,Lab lab) throws Exception {
+            review=args.has("review")?new ReviewFrame(lab,args.getAsJsonObject("review")):null;
             radius=integer(args,"radius",0,4,2);
             minimum=integer(args,"minSections",0,4096,1);
             hold=integer(args,"stableFrames",1,120,8);
@@ -75,11 +79,13 @@ final class ClientView {
             var r=mc.levelRenderer;
             int sections=r.countRenderedSections();
             boolean idle=r.hasRenderedAllSections();
-            if(loaded==required && sections>=minimum && sections==last && idle) stable++;
+            var report=obj("radius",radius,"loaded",loaded,"needed",required,"renderedSections",sections,"idle",idle);
+            boolean updated=review==null || review.ready(mc,report,result.get("frame").getAsLong());
+            if(updated && loaded==required && sections>=minimum && sections==last && idle) stable++;
             else stable=0;
             last=sections;
-            result.add("terrain",obj("radius",radius,"loaded",loaded,"needed",required,"renderedSections",sections,
-                "stableFrames",stable,"idle",idle));
+            report.addProperty("stableFrames",stable);
+            result.add("terrain",report);
             return stable>=hold;
         }
     }
@@ -171,6 +177,13 @@ final class ClientView {
         bus.addListener(this::frame);
         bus.addListener(this::debug);
         bus.addListener(this::prepare);
+        // Hand and scene projections have different FOVs. Match only the world projection.
+        bus.addListener(net.neoforged.bus.api.EventPriority.LOWEST,(ViewportEvent.ComputeFov event)->{
+            if(event.usedConfiguredFov()){
+                worldFov=event.getFOV();
+                worldFovFrame=frames+1;
+            }
+        });
     }
     private void tick(ClientTickEvent.Post event) {
         Minecraft mc=Minecraft.getInstance();
@@ -273,6 +286,11 @@ final class ClientView {
             follow=tracked;
             followOffset=args.has("offset")?xyz(args,"offset",24):null;
             if (args.has("pos")) position=pos(args,"pos");
+            if (args.has("worldPos")) {
+                var world=xyz(args,"worldPos",30000000);
+                check(world.distanceToSqr(mc.player.position())<=32*32,"Move observer near the free camera first");
+                position=world;
+            }
             aim=args.has("look")?pos(args,"look"):null;
             yaw=(float)num(args,"yaw",-360,360,0);
             pitch=(float)num(args,"pitch",-90,90,0);
@@ -312,7 +330,7 @@ final class ClientView {
         }
         return result;
     }
-    void request(String key,String op,JsonObject a,Lab lab,long expires) {
+    void request(String key,String op,JsonObject a,Lab lab,long expires) throws Exception {
         String name=op.equals("photo")?label(a,"name"):null;
         int wait=integer(a,"frames",1,180,op.equals("photo")?5:4);
         int tracked=a.has("follow")?lab.find(str(a,"follow")).getId():-1;
@@ -322,7 +340,7 @@ final class ClientView {
         long absolute=integer(a,"frame",1,Integer.MAX_VALUE,1);
         int timeout=integer(a,"timeoutFrames",1,600,180);
         var sync=a.has("sync")?a.getAsJsonObject("sync"):new JsonObject();
-        var gate=a.has("terrain")?new TerrainGate(a.getAsJsonObject("terrain")):null;
+        var gate=a.has("terrain")?new TerrainGate(a.getAsJsonObject("terrain"),lab):null;
         check(gate==null || !exact,"Terrain settling and exact frame are mutually exclusive");
         var predicate=a.has("waitFor")?a.getAsJsonObject("waitFor"):new JsonObject();
         if (a.has("waitFor")) check(lab.trace.active() && predicate.has("event"),"waitFor needs an active trace and event");
@@ -404,8 +422,14 @@ final class ClientView {
             var camera=mc.gameRenderer.getMainCamera();
             var result=obj("tick",shot.context.get("tick"),"frame",frames,"fps",mc.getFps(),"eye",relative(camera.getPosition()),
                     "yaw",camera.getYRot(),"pitch",camera.getXRot(),"fov",mc.options.fov().get(),
+                    "worldFov",worldFovFrame==frames?worldFov:null,
                     "clientTime",mc.level.getGameTime(),"boxes",boxes,"renderFrame",frames,
                     "observer",mc.player.getStringUUID(),"worldEye",vec(camera.getPosition()),
+                    "cameraMode",mc.getCameraEntity()!=mc.player?"free":mc.options.getCameraType().isFirstPerson()?"first":"third",
+                    "pose",lower(mc.player.getPose()),"playerFeet",vec(mc.player.position()),
+                    "gameMode",lower(mc.gameMode.getPlayerMode()),"particles",lower(mc.options.particles().get()),
+                    "dimension",mc.level.dimension().location().toString(),"dayTime",mc.level.getDayTime(),
+                    "rain",mc.level.isRaining(),"thunder",mc.level.isThundering(),
                     "monotonicNs",Long.toString(System.nanoTime()),"context",shot.context);
             var states=new JsonObject();
             for (var entry:shot.subjects.entrySet()) {

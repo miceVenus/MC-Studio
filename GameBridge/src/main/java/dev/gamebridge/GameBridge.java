@@ -36,13 +36,9 @@ public final class GameBridge {
     JsonObject config;
     ClientView view;
     volatile Lab lab;
-    private long untilTick;
-    private String stepping;
-    private boolean continuous;
-    private final Map<Integer,JsonObject> inputs=new TreeMap<>();
-    private int stepSize;
-    private final Set<String> stopOn = new HashSet<>();
-    private JsonObject matched;
+    private SimulationStep step;
+    private JsonObject lastStep;
+    private long nextPoll;
     private int readyAge;
     private boolean stopping;
     private final ArrayDeque<Long> ticks=new ArrayDeque<>();
@@ -68,7 +64,11 @@ public final class GameBridge {
         }
         view=new ClientView(this);
         bus.addListener(this::plugins);
-        NeoForge.EVENT_BUS.addListener(this::serverTick);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,this::serverTick);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event)->{
+            if(lab!=null && event.getServer()==lab.level.getServer() && step!=null)
+                finish("interrupted","Server stopping");
+        });
         NeoForge.EVENT_BUS.addListener(this::beforeTick);
         NeoForge.EVENT_BUS.addListener(this::restore);
         NeoForge.EVENT_BUS.addListener(this::actorJoin);
@@ -121,7 +121,7 @@ public final class GameBridge {
             if (entry==null) break;
             if (entry.trace.equals(lab.trace.scope)) {
                 entry.data.addProperty("plugin",entry.plugin);
-                lab.trace.record(str(entry.data,"event"),lab.observer,entry.data);
+                lab.trace.recordClient(str(entry.data,"event"),lab.observer,entry.data);
             }
         }
         int dropped=lost.getAndSet(0);
@@ -147,9 +147,13 @@ public final class GameBridge {
         result.add("input",obj("installed",true,"version",1,"actions",List.of("aim","press","release","hold","click","clear","crosshair","keys"),"clock","client tick"));
         result.add("observe",obj("installed",true,"version",1,"actions",List.of("snapshot","reset","events","stop"),
                        "audio",opt(config,"audio","muted"),"capacity",2048));
-        result.add("step",obj("installed",true,"version",1,"actions",List.of("frozen","continuous","until","inputs"),
-                "limits",obj("maxTicks",36000,"transport","integrated")));
+        result.add("step",obj("installed",true,"version",2,"actions",List.of("frozen","continuous","until","inputs","speed"),
+                "limits",obj("maxTicks",36000,"maxSpeedTicks",SimulationStep.MAX_TICKS,"transport","integrated")));
+        result.add("speed",obj("installed",true,"version",1,"scope","server","actions",List.of("status","cancel"),
+                "modes",List.of("normal","rate","sprint","slow"),"background",true,"clientSynchronized",false));
         result.add("layout",LayoutArea.capabilities(config));
+        result.add("motion",obj("installed",true,"version",1,"jumpCount","local ground jumps since session start",
+            "fields",List.of("autoJump","jumpCount","horizontalCollision","headCollision")));
         result.add("arena",obj("installed",true,"version",1,"spaces",List.of("arena","structure","world"),
                 "actions",List.of("paste","capture","restore"),"limits",obj("min",List.of(-22,-3,-22),
                 "max",List.of(22,16,22),"maxBytesExclusive",2097152,"snapshot","plain_blocks","entities",false)));
@@ -162,82 +166,145 @@ public final class GameBridge {
         if (flag(config,"reopen",false) && !s.isDedicatedServer() && !s.isPublished() &&
                 world.equals(s.getWorldData().getLevelName())) s.tickRateManager().setFrozen(true);
     }
-    void watch(JsonObject row) {
-        if (stepping!=null && matched==null && stopOn.contains(str(row,"event"))) matched=row;
+    boolean watches(Entity e){return step!=null && step.watches(e);}
+    void watch(JsonObject row,Entity e,boolean client) {
+        if(step!=null && (!client || !step.managed)) step.observe(row,e);
     }
     private void beforeTick(ServerTickEvent.Pre event) {
-        if (lab!=null && !stopping && lab.level.getServer()==event.getServer()) {
-            var manager=event.getServer().tickRateManager();
-            if (!manager.isFrozen() || manager.isSteppingForward()) {
+        if(lab==null || stopping || lab.level.getServer()!=event.getServer()) return;
+        var manager=event.getServer().tickRateManager();
+        try {
+            // Late Post listeners can publish an event after our own boundary check.
+            if(step!=null && step.matched()) finish("event",null);
+            // A long sleep at low TPS may have consumed the remaining wall budget.
+            else if(step!=null && step.expired()) finish("timeout",null);
+            if(!manager.isFrozen() || manager.isSteppingForward()){
                 view.bench.serverStart();
-                if(stepping!=null && !inputs.isEmpty()){
-                    int offset=(int)(stepSize+lab.level.getGameTime()-untilTick);
-                    var input=inputs.remove(offset);
-                    if(input!=null){
-                        lab.trace.record("input.scheduled",lab.observer,obj("offset",offset,"request",input));
-                        try{view.instrument.request(null,"input",input,lab,System.currentTimeMillis()+65000);}
-                        catch(Exception ex){lab.trace.record("input.failed",lab.observer,obj("reason",ex.toString()));}
-                    }
-                }
+                if(step!=null) step.before();
                 lab.beforeStep();
             }
+        } catch(Exception ex){
+            if(step!=null) finish("error",ex.toString());
+            LOG.error("GameBridge pre-tick error",ex);
         }
+    }
+
+    private JsonObject finish(String reason,String failure){
+        var task=step;
+        step=null;
+        var result=task.finish(reason,failure);
+        if(task.managed){
+            lastStep=result;
+            String name="speed_"+task.id+".json";
+            result.addProperty("report",name);
+            try {write(io.resolve(name),result);}
+            catch(Exception e){
+                result.addProperty("reportError",e.toString());
+                result.remove("report");
+            }
+        }
+        if(!task.background) reply(task.id,result);
+        return result;
+    }
+
+    private void beginStep(String key,JsonObject args) throws Exception {
+        step=new SimulationStep(lab,key,args);
+        nextPoll=0;
+        try{
+            step.start();
+            if(step.matched()){
+                boolean detached=step.background;
+                var report=finish("condition",null);
+                if(detached) reply(key,report);
+            } else if(step.background) reply(key,step.status());
+        }catch(Exception e){
+            if(step==null) throw e;
+            boolean detached=step.background;
+            var report=finish("error",e.toString());
+            if(detached) reply(key,report);
+        }
+    }
+
+    private JsonObject speed(JsonObject args) throws Exception {
+        String action=opt(args,"action","status");
+        String wanted=opt(args,"jobId","");
+        check(wanted.isEmpty() || wanted.matches("[a-f0-9]{32}"),"Invalid step job ID");
+        if(action.equals("cancel")){
+            if(step==null) return obj("cancelled",false,"state","idle");
+            check(wanted.isEmpty() || wanted.equals(step.id),"Different step running. Check speed status.");
+            return obj("cancelled",true,"result",finish("cancelled",null));
+        }
+        check(action.equals("status"),"Expected speed status or cancel");
+        if(step!=null && (wanted.isEmpty() || wanted.equals(step.id))) return step.status();
+        if(!wanted.isEmpty()){
+            if(lastStep!=null && str(lastStep,"jobId").equals(wanted)) return lastStep;
+            var report=io.resolve("speed_"+wanted+".json");
+            check(Files.isRegularFile(report,LinkOption.NOFOLLOW_LINKS),"Unknown step in this session");
+            return JsonParser.parseString(Files.readString(report)).getAsJsonObject();
+        }
+        var manager=lab.level.getServer().tickRateManager();
+        return obj("state","idle","frozen",manager.isFrozen(),"simulationRate",manager.tickrate(),
+                "sprinting",manager.isSprinting(),"last",lastStep);
     }
 
     private void serverTick(ServerTickEvent.Post event) {
         var server=event.getServer();
-        if (stopping || !view.entered || server!=view.host || server.isPublished() ||
-            !world.equals(server.getWorldData().getLevelName())) return;
-        ServerPlayer host=server.getPlayerList().getPlayer(view.player);
-        view.bench.serverEnd();
-        if (host==null) return;
-        ticks.addLast(System.nanoTime());
-        if(ticks.size()>41) ticks.removeFirst();
-        var level=host.serverLevel();
+        if(stopping || (server!=view.host && (lab==null || server!=lab.level.getServer()))) return;
         try {
-            if (lab==null) {
-                if (++readyAge<12) return;
-                lab=new Lab(this,level,host);
+            if(!view.entered || server!=view.host || server.isPublished() ||
+                    !world.equals(server.getWorldData().getLevelName())){
+                if(step!=null) finish("interrupted","Isolated world is no longer active");
+                return;
+            }
+            ServerPlayer host=server.getPlayerList().getPlayer(view.player);
+            view.bench.serverEnd();
+            if(host==null){
+                if(step!=null) finish("interrupted","Observer disconnected");
+                return;
+            }
+            ticks.addLast(System.nanoTime());
+            if(ticks.size()>41) ticks.removeFirst();
+            if(lab==null){
+                if(++readyAge<12) return;
+                lab=new Lab(this,host.serverLevel(),host);
                 lab.init(flag(config,"reopen",false));
                 write(io.resolve("ready.json"),lab.status());
                 LOG.info("GameBridge ready for {}",world);
                 return;
             }
+            boolean simulated=server.tickRateManager().runsNormally();
+            if(step!=null && simulated) step.countTick();
             lab.travel.bind(host);
             collect();
             lab.grid.pump();
-            if (server.tickRateManager().runsNormally()) lab.afterStep();
-            if (stepping!=null) {
-                if (matched==null && level.getGameTime()<untilTick) return;
-                String key=stepping;
-                stepping=null;
-                if (continuous) server.tickRateManager().setFrozen(true);
-                if (matched!=null) server.tickRateManager().stopStepping();
-                if (level.getGameTime()>untilTick) fail(key,"Step overshot requested simulation time");
-                else {
-                    var result=obj("ticks",stepSize+level.getGameTime()-untilTick,"tick",lab.time(),"gameTime",level.getGameTime());
-                    result.addProperty("mode",continuous?"continuous":"frozen");
-                    result.addProperty("frozen",server.tickRateManager().isFrozen());
-                    if (matched!=null) result.add("match",matched);
-                    reply(key,result);
+            if(simulated) lab.afterStep();
+            if(step!=null){
+                String reason;
+                try { reason=step.boundary(); }
+                catch(IllegalArgumentException ex){
+                    // The watched actor or chunk can disappear during simulation.
+                    finish("error",ex.toString());
+                    return;
                 }
-                stopOn.clear();
-                inputs.clear();
-                matched=null;
-                return;
+                if(reason!=null){finish(reason,null);return;}
+                // Keep cancellation responsive without doing filesystem I/O at sprint TPS.
+                if(System.nanoTime()<nextPoll) return;
+                nextPoll=System.nanoTime()+15_000_000L;
             }
-            try (var files=Files.newDirectoryStream(io,"*.req")) {
-                for (Path file:files) {
+            try(var files=Files.newDirectoryStream(io,"*.req")){
+                for(Path file:files){
                     String name=file.getFileName().toString();
-                    if (!name.matches("[a-f0-9]{32}\\.req")) continue;
+                    if(!name.matches("[a-f0-9]{32}\\.req")) continue;
                     handle(file,name.substring(0,32));
                     break;
                 }
             }
         } catch(Exception ex) {
+            if(step!=null) finish("error",ex.toString());
             LOG.error("GameBridge tick error",ex);
         }
     }
+
     private void handle(Path file,String key) {
         try {
             check(Files.size(file)<1_048_576,"Request exceeds 1 MiB");
@@ -247,31 +314,17 @@ public final class GameBridge {
             check(q.get("expires").getAsLong()>=System.currentTimeMillis(),"Request expired");
             String op=str(q,"op");
             var a=q.getAsJsonObject("args");
-            if (op.equals("step")) {
-                var n=integer(a,"ticks",1,36000,1);
-                stopOn.clear();
-                if (a.has("until")) {
-                    check(lab.trace.active(),"Start a trace before event stepping");
-                    for (var v:a.getAsJsonArray("until")) stopOn.add(v.getAsString());
-                    check(!stopOn.isEmpty(),"until requires a list of events");
-                }
-                var manager=lab.level.getServer().tickRateManager();
-                check(manager.isFrozen() && !manager.isSteppingForward(),"Freeze the world before stepping");
-                continuous=flag(a,"continuous",false);
-                inputs.clear();
-                if(a.has("inputs")){
-                    check(continuous && lab.trace.active(),"Scheduled input requires continuous stepping and an active trace");
-                    for (var entry:a.getAsJsonArray("inputs")){
-                        var qin=entry.getAsJsonObject().deepCopy();
-                        int offset=integer(qin,"at",0,n-1,-1);
-                        check(offset>=0 && !inputs.containsKey(offset),"Missing or duplicate input offset");
-                        qin.remove("at");str(qin,"action");
-                        inputs.put(offset,qin);
-                    }
-                }
-                if (continuous) manager.setFrozen(false);
-                else check(manager.stepGameIfPaused(n),"Step failed");
-                stepping=key;stepSize=n;untilTick=lab.level.getGameTime()+n;
+            if(step!=null && (op.equals("freeze") || op.equals("stop"))) finish("cancelled",null);
+            check(step==null || op.equals("speed") || op.equals("status"),
+                    "Step in progress. Use speed status or speed cancel.");
+            if(op.equals("step")){
+                beginStep(key,a);
+            } else if(op.equals("speed")){
+                reply(key,speed(a));
+            } else if(op.equals("status") && step!=null){
+                var status=lab.status();
+                status.add("activeStep",step.status());
+                reply(key,status);
             } else if (op.equals("stop")) {
                 lab.shutdown();
                 stopping=true;

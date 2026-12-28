@@ -1,0 +1,21 @@
+name: 隔离实验场流派对照准备
+description: 仅用于可重建的独立存档。副手盾，1 号剑，2 号弓，3 号箭。尸壳在战前停用 AI。
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 20}
+  - wait: 6
+  - input: {action: hold, key: hotbar.3, ticks: 2}
+  - equip: {type: minecraft:arrow, count: 32}
+  - input: {action: hold, key: hotbar.2, ticks: 2}
+  - equip: minecraft:bow
+  - input: {action: hold, key: hotbar.1, ticks: 2}
+  - equip: minecraft:diamond_sword
+  - equip: {type: minecraft:shield, hand: off}
+  - wait: 8
+  - spawn: {id: boss, type: minecraft:husk, pos: [0, 0, 11], ai: false}
+  - wait: 4
+  - assert: {server.held: minecraft:diamond_sword, actors.boss.hp: 20, actors.boss.ai: false}

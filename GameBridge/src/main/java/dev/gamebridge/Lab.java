@@ -261,7 +261,7 @@ final class Lab {
         var server=level.getServer();
         var tm=server.tickRateManager();
         return switch(op) {
-            case "help" -> obj("operations",List.of("status","reset","freeze","step","resume","time","weather","profile_frames",
+            case "help" -> obj("operations",List.of("status","reset","freeze","step","speed","resume","time","weather","profile_frames",
                 "spawn","player","act","move","modify","remove","hurt","inspect","list","attach","plugin",
                 "block","region","camera","photo","trace","events","save","stop","grid","layout",
                 "dimension","teleport","control","input","observe","stimulus"));

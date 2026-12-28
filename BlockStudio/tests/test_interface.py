@@ -265,6 +265,7 @@ class MCP(unittest.TestCase):
             },
         }
         response = self.rpc("tools/call", name="render_scene", arguments=args)["result"]
+        self.assertFalse(response["isError"], response["structuredContent"])
         self.assertEqual(response["content"][1]["mimeType"], "image/png")
         image = response["structuredContent"]["shots"]["hero"]
         params = {"image": image}

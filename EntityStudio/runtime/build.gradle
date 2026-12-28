@@ -42,4 +42,5 @@ tasks.register('checkRigPose', JavaExec) {
     dependsOn poseChecks
     classpath = files(poseChecks.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
     mainClass = 'dev.entitystudio.client.RuntimeChecks'
+    args layout.buildDirectory.file('combat-trace-fixture.json').get().asFile.absolutePath
 }

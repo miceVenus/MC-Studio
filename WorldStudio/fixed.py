@@ -9,6 +9,7 @@ import io
 import math
 import re
 import struct
+import sys
 import zlib
 from array import array
 from pathlib import Path
@@ -74,19 +75,30 @@ class Volume:
                 elif (kind, k) == (9, "Palette"):
                     check(take(1)[0] == 8, "Expected palette of block-state strings")
                     n = count()
-                    check(1 <= n <= 256, "Palette must have 1–256 states")
+                    check(1 <= n <= 65536, "Palette must have 1–65536 states")
                     value = [string() for _ in range(n)]
-                elif (kind, k) == (7, "Voxels"):
+                elif kind == 7 and k in ("Voxels", "Voxels16"):
                     value = take(count())
                 else:
                     raise StudioError("Expected compact ZXY map NBT. Unsupported field " + k)
                 fields[k] = value
-            check(not stream.read(1) and len(fields) == 4, "Incomplete or trailing map NBT")
+            check(
+                not stream.read(1) and len(fields) == 4 and {"Format", "Palette", "Size"} <= fields.keys(),
+                "Incomplete or trailing map NBT",
+            )
         except (UnicodeError, EOFError, gzip.BadGzipFile, zlib.error, struct.error) as exc:
             raise StudioError("Invalid map NBT") from exc
         self.palette = fields["Palette"]
         self.size = fields["Size"]
-        self.vox = fields["Voxels"]
+        self.wide = "Voxels16" in fields
+        if self.wide:
+            check(len(fields["Voxels16"]) % 2 == 0, "Truncated 16-bit indices")
+            self.vox = array("H", fields["Voxels16"])
+            if sys.byteorder != "big":
+                self.vox.byteswap()
+        else:
+            check(len(self.palette) <= 256, "More than 256 states require Voxels16")
+            self.vox = fields["Voxels"]
         self.format = fields["Format"]
         check(
             all(1 <= d <= 2048 for d in self.size) and math.prod(self.size) == len(self.vox),
@@ -103,7 +115,11 @@ class Volume:
             return 0 if k in AIR else (2 if k in ("minecraft:water", "minecraft:lava") else 1)
 
         self.material = [material(s) for s in self.palette]
-        self.mask = self.vox.translate(bytes(self.material).ljust(256, b"\0"))
+        self.mask = (
+            bytes(map(self.material.__getitem__, self.vox))
+            if self.wide
+            else self.vox.translate(bytes(self.material).ljust(256, b"\0"))
+        )
         x, _y, z = self.size
         self.origin = [-(x // 2), 0, -(z // 2)]
 
@@ -261,7 +277,7 @@ class Volume:
         return result
 
 
-def settings(volume, cfg):
+def settings(volume, cfg, *, tiled=False):
     check(type(cfg) is dict, "Settings must be an object")
     origin = cfg.get("origin", volume.origin)
     check(xyz(origin), "Invalid origin")
@@ -282,8 +298,8 @@ def settings(volume, cfg):
     }
     check(not cfg.keys() - defaults.keys(), "Unknown fixed-world settings")
     out = {**defaults, **cfg}
-    check(w * d <= 1_500_000, "Too many map columns")
-    if out["spawn"] is None:
+    check(tiled or w * d <= 1_500_000, "Too many map columns")
+    if out["spawn"] is None and not tiled:
         # Try a dry column with two empty cells before asking for a manual correction.
         result = None
         best = w + d
@@ -298,7 +314,10 @@ def settings(volume, cfg):
                 if not best:
                     break
         out["spawn"] = result or [x + w // 2, y, z + d // 2]
-    check(xyz(out["spawn"]) and xyz(out["placement"]), "Missing XYZ position")
+    check(
+        (xyz(out["spawn"]) or (tiled and out["spawn"] is None)) and xyz(out["placement"]),
+        "Missing XYZ position",
+    )
     check(
         isinstance(out["id"], str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", out["id"]),
         "Invalid dimension ID",
@@ -325,6 +344,12 @@ def settings(volume, cfg):
     )
     check(type(out["supports"]) is list and len(out["supports"]) <= 64, "Expected support points")
     for p in out["supports"]:
+        if tiled:
+            check(
+                xyz(p) and x <= p[0] < x + w and y <= p[1] < y + h and z <= p[2] < z + d,
+                "Support outside atlas",
+            )
+            continue
         check(
             xyz(p) and volume.index(p) is not None and volume.mask[volume.index(p)] == 1,
             "Support must be a non-fluid block",
@@ -365,7 +390,8 @@ def build(source, output, files):
     opts = settings(v, read(files["settings"]) if "settings" in files else {})
     findings = v.audit(opts, files.get("structure"))
     info = {
-        "format": "world-fixed/1",
+        "format": "world-fixed/2" if v.wide else "world-fixed/1",
+        "indexBits": 16 if v.wide else 8,
         "schema": v.format,
         "size": v.size,
         "palette": v.palette,
@@ -376,8 +402,12 @@ def build(source, output, files):
         "nonAir": len(v.vox) - v.mask.count(0),
         "settings": opts,
     }
+    pixels = v.vox
+    if v.wide and sys.byteorder != "big":
+        pixels = pixels[:]
+        pixels.byteswap()
     data = encode(
-        {"map": info, "audit": findings, "vox": base64.b64encode(gzip.compress(v.vox, mtime=0)).decode()}
+        {"map": info, "audit": findings, "vox": base64.b64encode(gzip.compress(pixels, mtime=0)).decode()}
     )
     html = (
         Path(__file__)

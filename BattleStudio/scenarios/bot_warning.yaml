@@ -1,0 +1,25 @@
+name: 听到骷髅放箭后横移
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - time: {value: 18000}
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 20}
+  - equip: minecraft:diamond_sword
+  - wait: 8
+  - spawn: {id: boss, type: minecraft:skeleton, pos: [0, 0, 14], ai: true}
+  - modify: {id: boss, equipment: {mainhand: minecraft:bow}}
+  - wait: 4
+  - bot:
+      target: boss
+      style: dodge_melee
+      timeout: 180
+      combat: {sprint_chase: false, aim_error: 0}
+      defense: {senses: [], reaction_ticks: 1, mistake_chance: 0}
+      warnings:
+        - event: sound
+          actor: any
+          where: {data.sound: minecraft:entity.skeleton.shoot}
+  - assert: {last.dodges: {gt: 0}, last.released: true}

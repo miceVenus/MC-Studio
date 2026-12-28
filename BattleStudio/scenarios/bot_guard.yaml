@@ -1,0 +1,20 @@
+name: 盾牌防御与反击
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - control: {action: mode, mode: survival}
+  - modify: {id: observer, hp: 20}
+  - equip: minecraft:diamond_sword
+  - equip: {type: minecraft:shield, hand: off}
+  - wait: 8
+  - spawn: {id: boss, type: minecraft:husk, pos: [0, 0, 6], ai: true}
+  - wait: 4
+  - bot:
+      target: boss
+      style: shield
+      timeout: 240
+      defense: {reaction_ticks: 1, mistake_chance: 0, guard_ticks: 18}
+      combat: {aim_error: 0}
+  - assert: {last.guards: {gt: 0}, last.blockingDecisions: {gt: 0}, last.released: true}

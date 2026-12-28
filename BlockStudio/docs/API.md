@@ -132,6 +132,8 @@ assert status["ok"]
 
 CLI 提供 `journey`、`journey-run`、`journey-check`。MCP 提供 `audit_journey` 和 `verify_journey_run`。实机执行仅在 Python 或 CLI 中开放。
 
+需要按键约束、失败截图和改版回归时，使用 [关卡实走验收](playtest.md) 和 `guide --topic manual.playtest`。Python 提供 `playtest`、`playtest_suite`、`check_playtest` 和 `compare_playtests`。CLI 使用相应的连字符命令 `playtest`、`playtest-suite`、`playtest-check` 和 `playtest-compare`。MCP 可在工作区内离线调用 `check_playtest` 与 `compare_playtests`。
+
 ## WEB 结构交换
 
 参见 [WEB 交换手册](web.md)。`web validate` 和 `web export` 共用资源配置。`web verify` 可离线核验全套依赖，`web project` 与 `web sample` 支持精确查询。`web placement`、Python `read_placement` 和 MCP `placement_marker` 可直接读取 WorldStudio 的规划或回执。`web grid` 和 `web site` 不修改结构或地形。对接 WorldStudio 时为 `web validate / export / verify` 加 `--worldstudio`，或通过 Python 的 `worldstudio=True` 启用接收端检查。
@@ -143,5 +145,23 @@ python -m blockstudio mcp --root work
 ```
 
 根目录需要存在。客户端以本地标准输入输出连接，发送逐行 JSON-RPC。可在启动时传入 `--profile`。`write_scene` 会把 `demo:sample` 映射到 `work/scenes/demo/sample.json`，输出位于 `work/out/demo/sample/`。覆盖已有工程需要读到的 `expect`。路径受工作区约束。服务无任意脚本及 Java 进程执行工具。
+
+**先看造型，再烘焙贴图。** 两次调用 `render_scene` 即可保留同一视角下的两个版本。
+
+```json
+{"id":"demo:sample","views":["hero"],"tag":"shape"}
+```
+
+```json
+{"id":"demo:sample","views":["hero"],"tag":"baked","bake_textures":true}
+```
+
+`render_scene`、`build_scene`、`build_level` 的预览和 `audit_journey` 的路线截图默认用色块。即使 MCP 启动时指定了 `--profile`，也只在本次调用传入 `bake_textures=true` 时加载资源包。烘焙把可解析的模型与贴图用于本次 HTML 或截图，保留原场景和 NBT。再次省略参数即可回到造型预览。
+
+生成预览时，`texture_mode` 表示 `shape` 或 `bake`，`texture_hint` 说明当前阶段。烘焙缺失的方块保留色块，`fallback_examples` 最多列出三种状态。构建结果见 `render`，路线截图见 `guidance`。多选区路线按选区汇总，避免重复计算状态。
+
+独立 MCP 优先用启动时的 `--profile`。未指定时，统一和独立 MCP 依次查找环境变量 `BLOCKSTUDIO_PROFILE` 指向的文件、工作区的 `.local/profile.json`、BlockStudio 源码目录的 `.local/profile.json`，使用首个配置。工作区配置只能引用工作区内的文件。外部 JAR 可通过环境变量指定的[资源配置](bridge.md)接入。后两种本地配置和环境变量仅供预览，正式校验仍需明确指定注册表。
+
+CLI 的 `render` 和 `build` 通过 `--assets` 或包含资源的 `--profile` 直接烘焙。Python API 用 `assets=[client_jar, mod_jar, pack]` 传入资源，后面的资源优先。省略资源即为色块预览。
 
 推荐按 `scene_guide`、`search_blocks`、`write_scene`、`validate_scene`、`render_scene`、`pick_pixel`、`describe_node`、`patch_pixels`、`read_camera`、`render_scene`、`compare_views`、`build_scene` 调用。两次渲染使用不同的 `tag`，第二次将 `read_camera` 的 `camera` 字段传回。`render_scene` 返回首图和所有路径。`read_scene` 默认摘要化大型嵌套数据，`full=true` 展开当前页。`tools/list` 和 `guide --topic mcp` 都给出逐工具输入模式。

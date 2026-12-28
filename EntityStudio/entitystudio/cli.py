@@ -19,9 +19,10 @@ def command(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     review_cli.register(sub)
     motion_check.register(sub)
-    from . import benchmark, combat_view
+    from . import benchmark, combat_trace, combat_view
 
     combat_view.register(sub)
+    combat_trace.register(sub)
     benchmark.register(sub)
     asset_cli.register(sub)
     sub.add_parser("list", help="List source entities and revisions")
@@ -135,6 +136,8 @@ def command(argv=None):
         return benchmark.execute(a)
     if op == "combat-view":
         return combat_view.execute(a)
+    if op == "combat-trace":
+        return combat_trace.execute(a)
     if op == "motion-check":
         return motion_check.execute(a)
     if op == "export-runtime":

@@ -92,9 +92,7 @@ def demo(args):
         else:
             from .restart import exercise
 
-            result = exercise(
-                name, args.out or HERE / "out", args.visible, after_hit=args.after_hit
-            )
+            result = exercise(name, args.out or HERE / "out", args.visible, after_hit=args.after_hit)
         return result
     finally:
         guest = launcher.Bridge(name)
@@ -107,9 +105,9 @@ def run(argv=None):
         prog="battlestudio", description="Run regression scenarios against GameBridge"
     )
     commands = p.add_subparsers(dest="command", required=True)
-    check = commands.add_parser(
-        "check", help="Validate and expand a suite without starting the game"
-    )
+    build_bot = commands.add_parser("build-bot", help="Build the BattleStudio test plugin")
+    build_bot.add_argument("--online", action="store_true", help="Allow Gradle dependency downloads")
+    check = commands.add_parser("check", help="Validate and expand a suite without starting the game")
     check.add_argument("suite", nargs="?", default=DEFAULT, type=Path)
     check.add_argument("--expand", action="store_true")
     run = commands.add_parser(
@@ -122,14 +120,10 @@ def run(argv=None):
         action="store_true",
         help="Keep the last case in the arena after success",
     )
-    session = commands.add_parser(
-        "demo", help="Build, launch one client, run cases and close it"
-    )
+    session = commands.add_parser("demo", help="Build, launch one client, run cases and close it")
     options(session)
     launch(session)
-    review = commands.add_parser(
-        "report", help="Regenerate an offline report from an existing run"
-    )
+    review = commands.add_parser("report", help="Regenerate an offline report from an existing run")
     review.add_argument("folder", type=Path)
     audit = commands.add_parser(
         "audit",
@@ -138,9 +132,7 @@ def run(argv=None):
     audit.add_argument("folder", type=Path)
     audit.add_argument("--compare", type=Path)
     for op in ("replay-check", "replay"):
-        sub = commands.add_parser(
-            op, help="Compare the sealed inputs before any new simulation"
-        )
+        sub = commands.add_parser(op, help="Compare the sealed inputs before any new simulation")
         sub.add_argument("folder", type=Path)
         sub.add_argument("--name", default="lab" if op == "replay" else None)
         sub.add_argument(
@@ -167,6 +159,10 @@ def run(argv=None):
     damage.register(commands)
     trials.register(commands)
     args = p.parse_args(argv)
+    if args.command == "build-bot":
+        from .combat import build
+
+        return {"ok": True, "jar": str(build(args.online))}
     if args.command == "damage":
         return damage.run(args)
     if args.command == "trials":
@@ -186,9 +182,7 @@ def run(argv=None):
             )
         if args.command == "demo":
             return dungeon.demo(args, plan)
-        return dungeon.run(
-            runner.toolkit()(args.name or "lab", timeout=90), plan, args.out
-        )
+        return dungeon.run(runner.toolkit()(args.name or "lab", timeout=90), plan, args.out)
     if (
         args.command in ("report", "audit", "replay-check", "replay")
         and (args.folder / "hashes.json").exists()

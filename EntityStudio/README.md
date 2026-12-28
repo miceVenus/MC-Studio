@@ -6,7 +6,7 @@
 
 用 Python SDK 或命令行为 Minecraft Java 1.21.1 / NeoForge 21.1.268 设计实体。编辑骨骼、模型、纹理和动画，在本地检查玩家视角与判定范围，再导出独立 Mod 或嵌入宿主工程的 Java 运行时。
 
-[第一人称检查与性能](COMBAT.md) · [共享运行时与 LOD](SHARED.md) · [程序化动作](PROCEDURAL.md) · [运行时导出](RUNTIME.md) · [接口约定](entitystudio/handoff.md)
+[移动攻击联合检查](TRACE.md) · [第一人称检查与性能](COMBAT.md) · [共享运行时与 LOD](SHARED.md) · [程序化动作](PROCEDURAL.md) · [运行时导出](RUNTIME.md) · [接口约定](entitystudio/handoff.md)
 
 ## 从水晶螃蟹开始
 
@@ -173,6 +173,16 @@ python GameBridge --name lab step 24
 python GameBridge --name lab plugin plugin=entitystudio action=probe id=crab socket=right_claw_tip volume=dive
 python EntityStudio verify crystal_crab --clip tidal_crush --actor crab --name lab
 ~~~
+
+## 检查转身、冲锋和玩家碰撞箱
+
+在 MC Studio 根目录运行下面的命令，检查水晶螃蟹移动 3 格并转身 60° 时右钳的轨迹。样例包含四条玩家轨迹和 63 个固定站位。打开返回的 `report`，可拖动时间轴、切换玩家、查看站位热力图和跳到最大偏移帧。
+
+~~~powershell
+mcstudio entity combat-trace crystal_crab --plan EntityStudio/examples/turning_charge.yaml
+~~~
+
+这是一组离线模拟轨迹。模型接触、攻击区覆盖和真实结算分开显示，未提供的实机结果会保留为未知。可重复传入 `--capture` 合并同一次施法的记录。详见[计划格式、报告解读和 Java 接口](TRACE.md)。
 
 ## 一次核对所有挂点与扫掠
 

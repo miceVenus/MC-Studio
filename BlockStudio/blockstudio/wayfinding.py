@@ -211,6 +211,10 @@ def _frames(scene, frames, output, assets, radius, width, height, fov):
                 batches[-1] = (left, right, group + [frame])
                 continue
         batches.append((a, b, [frame]))
+    if not batches:
+        return {}
+    examples = set()
+    partial = 0
     for lo, hi, group in batches:
         crop = _viewport(scene, lo, hi)
         cameras = crop.source["cameras"]
@@ -225,7 +229,16 @@ def _frames(scene, frames, output, assets, radius, width, height, fov):
             }
             frame["image"] = stem + ".png"
             frame["crop"] = [*scene.world(lo), *scene.world(hi)]
-        render(crop, output, assets=assets, width=width, height=height, views=list(cameras))
+        result = render(crop, output, assets=assets, width=width, height=height, views=list(cameras))
+        examples.update(result.get("fallback_examples", []))
+        partial += result["approximate_states"] > 0
+    # Overlapping crops can contain the same states. Count crops instead of duplicating states.
+    summary = {key: result[key] for key in ("texture_mode", "texture_hint")}
+    if len(batches) > 1 and result["texture_mode"] == "bake":
+        summary["texture_hint"] = f"沿途烘焙了 {len(batches)} 个渲染选区，{partial} 个含有色块。"
+    if examples:
+        summary["fallback_examples"] = sorted(examples)[:3]
+    return summary
 
 
 def _sample_ids(nodes, markers, every):
@@ -346,14 +359,16 @@ def audit_guidance(scene, journey, spec, *, assets=(), output=None):
     selected = set(_even(sorted(priority), shots))
     for group in ([w["index"] for w in warnings], [f["index"] for f in frames if f["turn"]], indices):
         selected.update(_even(sorted(set(group) - selected), shots - len(selected)))
+    textures = {}
     if output is not None and shots:
         root = Path(output)
         require(not root.exists(), "Choose a new frame directory", "output_conflict")
-        _frames(
+        textures = _frames(
             scene, [f for f in frames if f["index"] in selected], root, assets, radius, width, height, fov
         )
     report = {
         "format": "blockstudio.guidance-report/1",
+        **textures,
         "journey": journey["revision"],
         "passed": not failures,
         "failures": failures,

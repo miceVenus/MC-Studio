@@ -23,7 +23,7 @@ MC Studio 使用普通 Git 目录，克隆一次即可取得全部源码。仓�
 
 BlockStudio、EntityStudio、BattleStudio 和 GameBridge 各有独立的 `pyproject.toml`。在新的虚拟环境中，按需执行 `python -m pip install ./EntityStudio` 等命令。单独安装与统一安装提供同名的 Python 包和命令，请使用不同的虚拟环境。
 
-独立版 EntityStudio 自带 Java 导出模板。通过 `ENTITYSTUDIO_HOME` 指定含 `entities/` 的工作目录。独立版 GameBridge 可通过 `GAMEBRIDGE_HOME` 指定运行目录。两个模块的离线功能可分别使用，实机联调仍需要对应的游戏环境。
+独立版 EntityStudio 自带 Java 导出模板。通过 `ENTITYSTUDIO_HOME` 指定含 `entities/` 的工作目录。独立版 GameBridge 可通过 `GAMEBRIDGE_HOME` 指定运行目录。BattleStudio 可用 `BATTLESTUDIO_HOME` 指定含 `scenarios/` 的目录。各模块可分别进行离线检查，实机联调仍需要对应的游戏环境。
 
 VFXStudio 和 WorldStudio 可以分别从源码根目录运行 `python -m VFXStudio` 或 `python -m WorldStudio`。单独分发源码时保留同级的 `studio_common/`、根目录的 `pyproject.toml` 和 `LICENSE`。合并仓里的工具共享方式见[公共层说明](../studio_common/README.md)。
 

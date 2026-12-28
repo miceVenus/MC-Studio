@@ -55,6 +55,7 @@ def summary(report, *, limit=16, offset=0):
     if "guidance" in report:
         guide = report["guidance"]
         result["guidance"] = {
+            **{k: guide[k] for k in ("texture_mode", "texture_hint", "fallback_examples") if k in guide},
             "passed": guide["passed"],
             "failures": guide["failures"][:limit],
             "warnings": guide["warnings"][:limit],

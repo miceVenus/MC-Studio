@@ -15,7 +15,7 @@ from studio_common.project import MB, encode, read, revision, sha
 
 from .fixed import check
 from .record import chunks, dump
-from .regions import Cache, Tiles
+from .regions import Cache, open_tiles
 
 
 def block(state):
@@ -349,7 +349,7 @@ def site(snapshot, entry, design, spec):
         elif data[2] or strict and not data[1]:
             issue("occupied", name, p, data[0])
 
-    marks = {key: move(p) for key, p in {"spawn": cfg["spawn"], **cfg["portals"]}.items()}
+    marks = {key: move(p) for key, p in {"spawn": cfg["spawn"], **cfg["portals"]}.items() if p is not None}
     for name, (x, y, z) in marks.items():
         floor = at(x, y - 1, z)
         if not floor:
@@ -389,6 +389,7 @@ def site(snapshot, entry, design, spec):
                         issue("overwritten", rule["id"], [a, h, b], state[0])
     paths = []
     for target in spec.get("connect", []):
+        check("spawn" in marks and target in marks, "Route requires registered spawn and destination")
         paths.append(
             {"target": target, **reachable(at, marks["spawn"], marks[target], entry["area"], low, high)}
         )
@@ -436,17 +437,25 @@ def audit(src, out, files):
     for row in meta.get("sites", []):
         spec = plan["sites"].get(row["name"])
         check(spec is not None, "Missing design for " + row["name"])
-        design = Tiles(local(files["design"].parent, spec["path"]))
+        design = open_tiles(local(files["design"].parent, spec["path"]))
+        check(
+            design.meta["id"] == row["dimension"] and design.meta["source"] == row["sha256"],
+            "Wrong map or dimension",
+        )
         bounds = row["area"]
         x, z, u, v = bounds
         clip_box([x, 0, z, u, 0, v])
         deps = [s.catalog.get((row["dimension"], i, j)) for i, j in chunks(*bounds)]
         dx, _dy, dz = row["offset"]
-        localdeps = [design.table[i, j]["sha256"] for i, j in chunks(x - dx, z - dz, u - dx, v - dz)]
+        area_chunks = [design.table[i, j] for i, j in chunks(x - dx, z - dz, u - dx, v - dz)]
+        localdeps = [[part["sha256"], part.get("refs")] for part in area_chunks]
+        # A new revision can change unrelated tiles. Match by local data after validating the full pin.
+        scoped = design.meta["format"] == "world-tiles/2"
         key = revision(
             [
-                row,
-                spec,
+                {**row, "sha256": None} if scoped else row,
+                {**spec, "path": None} if scoped else spec,
+                design.size,
                 design.meta["settings"],
                 design.palette,
                 meta["dimensions"][row["dimension"]],
@@ -461,7 +470,7 @@ def audit(src, out, files):
                 s.get(row["dimension"], i, j)
             for i, j in chunks(x - dx, z - dz, u - dx, v - dz):
                 design.column(max(x - dx, i * 16), max(z - dz, j * 16))
-            sites.append(cached[key])
+            sites.append({**cached[key], "sha256": row["sha256"]})
             reused += 1
         else:
             sites.append({"key": key, **site(s, row, design, spec)})

@@ -157,6 +157,10 @@ def run(argv=None):
         from .benchmark import command
 
         return command(rest, args.name, args.timeout)
+    if args.operation in ("check-review", "world-review"):
+        from .world_review import command
+
+        return command(rest, args.name, args.timeout, offline=args.operation == "check-review")
     if args.operation in ("experiment", "check", "survey"):
         from .experiment import execute, load_plan
 
@@ -228,14 +232,22 @@ def run(argv=None):
             Path(out).parent.mkdir(parents=True, exist_ok=True)
             write(Path(out), result)
         return result
-    if args.operation == "grid":
+    if args.operation in ("grid", "layout"):
         fields = parse_fields(rest)
         for key in ("seed", "expectedSeed"):
             if key in fields:
                 fields[key] = str(fields[key])
-        return client.call("grid", **fields)
-    if args.operation == "step" and len(rest) == 1 and rest[0].isdigit():
-        return client.step(int(rest[0]))
+        return client.call(args.operation, **fields)
+    if args.operation == "speed":
+        if rest and rest[0] == "start":
+            return client.start_step(**parse_fields(rest[1:]))
+        if rest and rest[0] in ("cancel", "status"):
+            return client.call("speed", action=rest[0], **parse_fields(rest[1:]))
+        fields = parse_fields(rest)
+        fields.setdefault("action", "status")
+        return client.call("speed", **fields)
+    if args.operation == "step" and rest and rest[0].isdigit():
+        rest[0] = "ticks=" + rest[0]
     return client.call(args.operation, **parse_fields(rest))
 
 

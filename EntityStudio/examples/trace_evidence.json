@@ -1,0 +1,25 @@
+{
+  "format": "entitystudio.combat-trace-input/1",
+  "synthetic": true,
+  "entity": "entitystudio:crystal_crab",
+  "animation": "tidal_crush",
+  "actor": "synthetic-crab",
+  "cast": 7,
+  "dimension": "minecraft:overworld",
+  "startGameTime": 1000,
+  "server": [
+    {"tick": 24, "volume": "dive", "region": {
+      "kind": "sweep", "pos": [-3.5, 0.6, 4.44], "radius": 0.94,
+      "path": [[-0.68, 3.78, 1.94], [-2.7, 2.65, 3.7], [-3.5, 0.6, 4.44]]
+    }}
+  ],
+  "hits": [
+    {"gameTime": 1024, "player": "front", "result": "hit", "damage": 8},
+    {"gameTime": 1024, "player": "strafe", "result": "outside"},
+    {"gameTime": 1024, "player": "jump", "result": "rejected"}
+  ],
+  "vfx": [
+    {"tick": 22, "socket": "right_claw_tip", "position": [-2.4, 2.62, 3.7]},
+    {"tick": 24, "socket": "right_claw_tip", "position": [-3.5, 0.6, 4.44]}
+  ]
+}

@@ -55,6 +55,7 @@ DIRECT = {
     "entity",
 }
 SPECIAL = {
+    "accelerate",
     "act_until",
     "dimension",
     "teleport",
@@ -140,6 +141,13 @@ def valid_pos(p):
     )
 
 
+def step_options(action, options):
+    args = dict(options)
+    if action == "accelerate" and not {"speed", "tps", "mode"} & args.keys():
+        args["speed"] = "max"
+    return args
+
+
 def validate(plan):
     need(
         isinstance(plan, dict)
@@ -206,7 +214,11 @@ def validate(plan):
         )
         k, v = next(iter(step.items()))
         need(k in DIRECT | SPECIAL, f"{prefix}: unknown action {k}")
-        if k in DIRECT:
+        if k in ("step", "accelerate"):
+            need(isinstance(v, dict), f"{prefix}.{k} needs an object")
+            need(not v.get("background"), f"{prefix} needs a synchronous step")
+            check_fields("step", step_options(k, v))
+        elif k in DIRECT:
             need(isinstance(v, dict), f"{prefix}.{k} needs an object")
             check_fields(k, v)
         if k == "act_until":

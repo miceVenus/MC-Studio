@@ -155,13 +155,13 @@ def _build_compiled(scene, output, *, preview=False, assets=(), review=False):
         "worldgen": manifest["worldgen"],
         "verified_states": manifest["verified_states"],
         **({"shots": shots, "gallery": str(folder / "review/index.html")} if review else {}),
+        **({"preview": str(folder / "preview.html")} if preview else {}),
         **(
             {
-                "preview": str(folder / "preview.html"),
                 "render": {k: v for k, v in render_info.items() if k != "fallback"},
-                "approximate_states": render_info["states"] - render_info["model_states"],
+                "approximate_states": render_info["approximate_states"],
             }
-            if preview
+            if render_info
             else {}
         ),
     }

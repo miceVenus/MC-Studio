@@ -25,7 +25,8 @@ final class LayoutArea {
     }
     static JsonObject capabilities(JsonObject config) {
         return obj("installed",enabled(config),"version",1,"spaces",List.of("structure","world"),
-                "actions",List.of("begin","next","status","retry","reset","inspect"),
+                "actions",List.of("begin","next","status","retry","reset","inspect","check"),
+                "guarded",true,"maxReviewCells",ReviewBlocks.LIMIT,"maxReviewParts",64,
                 "limits",obj("maxParts",MAX_PARTS,"maxRecords",MAX_RECORDS,"entities","ignored",
                 "placement","translation","world","disposable","enable","start --extended"));
     }
@@ -34,6 +35,7 @@ final class LayoutArea {
         String action=str(args,"action");
         if ("status".equals(action)) return active==null?obj("state","idle"):active.status();
         check(lab.level.getServer().tickRateManager().isFrozen(),"Freeze the lab before modifying the target area");
+        if ("check".equals(action)) return new ReviewBlocks(lab,args,false).compare();
         if ("begin".equals(action)) {
             check(active==null,"A layout is active. Restore that instance before starting another one.");
             active=new Job(args);
@@ -46,6 +48,7 @@ final class LayoutArea {
             case "next" -> job.advance(integer(args,"batch",1,16,4));
             case "retry" -> {
                 check(job.state.equals("failed"),"There is no failed part to retry");
+                check(job.guard==null || job.resume.equals("restoring"),"Reset the guarded layout and start a new review");
                 job.state=job.resume;
                 job.error=null;
                 job.advance(integer(args,"batch",1,16,4));
@@ -68,6 +71,10 @@ final class LayoutArea {
         final ServerLevel level;
         final List<Part> parts=new ArrayList<>();
         final List<List<Backup>> backups=new ArrayList<>();
+        final ReviewBlocks guard;
+        final List<Map<BlockPos,BlockState>> reviewed=new ArrayList<>();
+        final Set<BlockPos> footprint=new HashSet<>();
+        JsonArray conflicts;
         final Set<Long> chunks=new HashSet<>();
         final boolean translated;
         final int records;
@@ -105,6 +112,12 @@ final class LayoutArea {
             check(records>=0,"Missing layout.json.records. Re-export the structure.");
             var list=doc.getAsJsonArray("chunks");
             check(list.size()>0 && list.size()<=MAX_PARTS,"Invalid layout part count");
+            guard=a.has("changes")?new ReviewBlocks(lab,a,true):null;
+            if(guard!=null){
+                check(!translated && policy.equals("loaded") && revision.equals(hash),"Review requires original coordinates, loaded policy and exact layout hash");
+                check(list.size()<=64 && records==guard.expected.size(),"Review count mismatch or too many parts");
+                check(integer(doc,"entity_count",0,Integer.MAX_VALUE,0)==0,"Review forbids entity records");
+            }
             var seen=new HashSet<String>();
             for (int i=0;i<list.size();i++) {
                 var piece=list.get(i).getAsJsonObject();
@@ -149,16 +162,52 @@ final class LayoutArea {
             }
         }
         void validate(Part part) throws Exception {
-            var checked=CheckedTemplate.read(part.path,level,part.spec,8_388_608);
+            var checked=CheckedTemplate.read(part.path,level,part.spec,8_388_608,guard!=null);
             check(checked.offsets().size()==integer(part.spec,"blocks",0,MAX_RECORDS,0)+integer(part.spec,"air",0,MAX_RECORDS,0),
                   "Wrong block count for "+str(part.spec,"id"));
             check(processed+checked.offsets().size()<=records,"Layout record count exceeded");
             if (index+1==parts.size())
                 check(processed+checked.offsets().size()==records,
                         "Expected "+records+" records, checked "+(processed+checked.offsets().size())+". Re-export the layout.");
-            ready(part);
+            if(guard==null) ready(part);
+            else{
+                check(!part.spec.has("entities") || part.spec.getAsJsonArray("entities").isEmpty(),
+                        "Entity data in review part at "+part.origin);
+                var cells=new LinkedHashMap<BlockPos,BlockState>();
+                for(var cell:checked.reviewedStates().entrySet()){
+                    var p=part.origin.offset(cell.getKey());
+                    check(footprint.add(p) && cell.getValue().equals(guard.after.get(p)),
+                            "Unexpected, duplicate or incorrect NBT state at "+p);
+                    cells.put(p,cell.getValue());
+                }
+                reviewed.add(cells);
+            }
             processed+=checked.offsets().size();
             verified++;
+        }
+        // A bounded sparse patch uses the exact palette validated above. No file I/O,
+        // command boundary or game tick between the final comparison and first write.
+        void applyReview(){
+            check(lab.level==level && !lab.travel.overlaps(level,origin,origin.offset(size).offset(-1,-1,-1)),
+                    "Review dimension or arena changed");
+            check(footprint.equals(guard.expected.keySet()),"Incomplete layout footprint");
+            conflicts=guard.compare().getAsJsonArray("conflicts");
+            check(conflicts.isEmpty(),"Review conflicts before first write");
+            for(var part:parts) ready(part);
+            for(var cells:reviewed){
+                var backup=new ArrayList<Backup>();
+                backups.add(backup);
+                for(var entry:cells.entrySet()){
+                    var p=entry.getKey();
+                    var old=level.getBlockState(p);
+                    check(old.equals(guard.expected.get(p)),"State changed during apply at "+p);
+                    backup.add(new Backup(p,old,null));
+                    level.setBlock(p,entry.getValue(),FLAGS);
+                    check(level.getBlockState(p).equals(entry.getValue()),"Write did not take effect at "+p);
+                }
+                placed++;
+                index++;
+            }
         }
         void place(Part part) throws Exception {
             var checked=CheckedTemplate.read(part.path,level,part.spec,8_388_608);
@@ -216,8 +265,8 @@ final class LayoutArea {
                             break; // Never write any world data on the validation call.
                         }
                     } else {
-                        place(parts.get(index));
-                        index++;
+                        if(guard!=null) applyReview();
+                        else {place(parts.get(index));index++;}
                         if (index==parts.size()) {
                             state="complete";
                             lab.trace.record("layout.placed",null,obj("instanceId",id,"structureId",structureId,
@@ -237,6 +286,11 @@ final class LayoutArea {
                     "policy",policy,"entities","ignored","snapshot","written blocks and block entity NBT only",
                     "total",parts.size(),"verified",verified,"placed",placed,"restored",restored,"chunks",chunks.size(),
                     "records",processed,"context",lab.context());
+            if(guard!=null){
+                result.addProperty("guarded",true);
+                result.addProperty("written",backups.stream().mapToInt(List::size).sum());
+                if(conflicts!=null) result.add("conflicts",conflicts);
+            }
             if (error!=null) {
                 result.addProperty("error",error);
                 result.addProperty("phase",resume);

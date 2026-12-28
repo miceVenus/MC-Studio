@@ -10,6 +10,7 @@ from . import mcp_transport as transport
 from .cli import dispatch, guide
 from .options import INT, items, number, options, validate
 from .project import MB, StudioError, encode, revision
+from .tool_help import argument_error
 
 PATH = {"type": "string", "description": "A relative path inside the opened project root"}
 OBJECT = {"type": "object"}
@@ -118,7 +119,12 @@ def call(project, root, name, args):
     if not isinstance(name, str) or name not in defs:
         raise StudioError("No such tool")
     spec = defs[name]
-    validate(args, spec)
+    try:
+        validate(args, spec)
+    except StudioError as exc:
+        if error := argument_error(name, spec, args):
+            raise StudioError(error["message"], exc.field) from exc
+        raise
     verb = name[len(project.studio) + 1 :]
     opts = dict(args.get("options", {}))
     inputs = {}
@@ -127,6 +133,12 @@ def call(project, root, name, args):
             continue
         path = resolve(root, args[key])
         ext = ".zip" if key == "source" and verb in ("link", "pack") else ".json"
+        if verb == "atlas" and key == "raw":
+            ext = ".raw"
+        if verb == "atlas" and key == "source":
+            if path.suffix.lower() not in (".json", ".nbt", ".nfm"):
+                raise StudioError("Expected .nfm, .nbt or .json", key)
+            ext = None
         if (verb == "fixed" and key in ("source", "structure")) or (verb == "partition" and key == "source"):
             ext = ".nbt"
         if key == "output":

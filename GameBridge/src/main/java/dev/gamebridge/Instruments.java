@@ -19,7 +19,11 @@ final class Instruments {
     private final Map<KeyMapping,Long> held=new LinkedHashMap<>();
     private final Queue<Task> queue=new ArrayDeque<>();
     private Task current;
-    private long clock,started,end;
+    private volatile boolean inputBusy;
+    private final java.util.concurrent.atomic.AtomicInteger pendingInputs=new java.util.concurrent.atomic.AtomicInteger();
+    boolean busy(){return pendingInputs.get()>0 || inputBusy;}
+    private void updateBusy(){inputBusy=current!=null || !queue.isEmpty() || !held.isEmpty();}
+    private long clock,started,end,jumpCount;
     private JsonObject before;
     private boolean airborne;
     private double peak;
@@ -29,6 +33,24 @@ final class Instruments {
         telemetry=new Telemetry(view,bridge);
         NeoForge.EVENT_BUS.addListener(this::pre);
         NeoForge.EVENT_BUS.addListener(this::draw);
+        NeoForge.EVENT_BUS.addListener(this::jump);
+    }
+    private void jump(net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent event){
+        // The integrated server also emits this event. Count only the local player's ground jumps.
+        if(event.getEntity() instanceof net.minecraft.client.player.LocalPlayer local &&
+                local==Minecraft.getInstance().player && view.entered) jumpCount++;
+    }
+    private void motion(Minecraft mc,JsonObject row){
+        var p=mc.player;
+        row.addProperty("autoJump",mc.options.autoJump().get());
+        row.addProperty("jumpCount",jumpCount);
+        row.addProperty("horizontalCollision",p.horizontalCollision);
+        row.addProperty("verticalCollision",p.verticalCollision);
+        row.addProperty("verticalCollisionBelow",p.verticalCollisionBelow);
+        row.addProperty("headCollision",p.verticalCollision && !p.verticalCollisionBelow);
+        row.addProperty("eyeHeight",p.getEyeHeight());
+        row.addProperty("pose",lower(p.getPose()));
+        row.add("worldEye",GSON.toJsonTree(vec(p.getEyePosition())));
     }
     private final Map<UUID,JsonObject> rendered=new HashMap<>();
     private void draw(net.neoforged.neoforge.client.event.RenderLivingEvent.Post<?,?> event){
@@ -71,6 +93,7 @@ final class Instruments {
                 mc.level.dimension().location().toString().equals(str(data,"dimension")) &&
                 mc.level.hasChunkAt(mc.player.blockPosition()) && mc.player.position().distanceToSqr(xyz(data,"worldPos",30000000))<4);
             data.add("held",GSON.toJsonTree(held.keySet().stream().map(KeyMapping::getName).toList()));
+            if(mc.player!=null) motion(mc,data);
             bridge.reply(key,data);
         });
     }
@@ -85,16 +108,20 @@ final class Instruments {
             snapshot.addProperty("tps",bridge.tps());
             snapshot.addProperty("sampling","server ticks per wall second including frozen updates");
         }
+        boolean input=op.equals("input");
+        if(input) pendingInputs.incrementAndGet();
         mc.execute(()->{
             try {
-                if(op.equals("input") && "clear".equals(opt(args,"action",""))){
+                if(input && "clear".equals(opt(args,"action",""))){
                     clear();bridge.reply(key,obj("cleared",true,"context",ctx));return;
                 }
                 check(mc.level!=null && mc.player!=null,"No client level");
                 if(op.equals("settings")){
                     if(args.has("particles"))mc.options.particles().set(net.minecraft.client.ParticleStatus.valueOf(str(args,"particles").toUpperCase(Locale.ROOT)));
                     if(args.has("hud"))mc.options.hideGui=!flag(args,"hud",false);
-                    bridge.reply(key,obj("particles",lower(mc.options.particles().get()),"hud",!mc.options.hideGui,"context",ctx));
+                    if(args.has("autoJump"))mc.options.autoJump().set(flag(args,"autoJump",false));
+                    bridge.reply(key,obj("particles",lower(mc.options.particles().get()),"hud",!mc.options.hideGui,
+                        "autoJump",mc.options.autoJump().get(),"context",ctx));
                     return;
                 }
                 if(op.equals("observe")){
@@ -110,7 +137,9 @@ final class Instruments {
                 }
                 check(queue.size()<8,"Input queue full");
                 queue.add(new Task(key,action,args,target,ctx,expires));
+                updateBusy();
             }catch(Exception e){bridge.fail(key,e.toString());}
+            finally{if(input) pendingInputs.decrementAndGet();}
         });
     }
     private KeyMapping key(Minecraft mc,String name){
@@ -127,6 +156,7 @@ final class Instruments {
         if(current!=null) bridge.fail(current.key,"Input interrupted");
         current=null;
         while(!queue.isEmpty()) bridge.fail(queue.remove().key,"Input queue cleared");
+        updateBusy();
     }
     static JsonObject hit(Minecraft mc){
         var h=mc.hitResult;
@@ -147,19 +177,21 @@ final class Instruments {
         var p=mc.player;
         var main=p.getMainHandItem();
         var off=p.getOffhandItem();
-        return obj("worldPos",vec(p.position()),"uuid",p.getStringUUID(),"hp",p.getHealth(),"yaw",p.getYRot(),"pitch",p.getXRot(),
+        var row=obj("worldPos",vec(p.position()),"uuid",p.getStringUUID(),"hp",p.getHealth(),"yaw",p.getYRot(),"pitch",p.getXRot(),
             "using",p.isUsingItem(),"useTicks",p.getTicksUsingItem(),"blocking",p.isBlocking(),"sprinting",p.isSprinting(),
             "onGround",p.onGround(),"flying",p.getAbilities().flying,"passenger",p.isPassenger(),
             "main",BuiltInRegistries.ITEM.getKey(main.getItem()).toString(),"mainCount",main.getCount(),
             "off",BuiltInRegistries.ITEM.getKey(off.getItem()).toString(),"offCount",off.getCount(),
             "held",held.keySet().stream().map(KeyMapping::getName).toList(),"crosshair",hit(mc));
+        motion(mc,row);
+        return row;
     }
     private void pre(ClientTickEvent.Pre event){
         var mc=Minecraft.getInstance();
         if(!view.entered) return;
         clock++;
         for(var k:List.copyOf(held.keySet())) if(held.get(k)<=clock) release(k);
-        if(current!=null || queue.isEmpty()) return;
+        if(current!=null || queue.isEmpty()){updateBusy();return;}
         var t=queue.remove();
         try{
             check(mc.level!=null && mc.player!=null && mc.level.dimension().location().toString().equals(str(t.context,"dimension")),"Wrong client dimension");
@@ -219,7 +251,7 @@ final class Instruments {
             started=clock;
             end=clock+(action.equals("hold")||click?duration:1)-1;
             peak=p.getY();airborne=false; current=t;
-        }catch(Exception e){bridge.fail(t.key,e.toString());}
+        }catch(Exception e){updateBusy();bridge.fail(t.key,e.toString());}
     }
     void tick(Minecraft mc){
         telemetry.tick(mc);
@@ -238,7 +270,8 @@ final class Instruments {
             for(var k:List.copyOf(held.keySet())) if(held.get(k)<=clock+1) release(k);
             var row=result.deepCopy();row.addProperty("event","client.input");row.add("request",t.args);
             view.observe("gamebridge",mc.player,row);
+            updateBusy();
             bridge.reply(t.key,result);
-        }catch(Exception e){bridge.fail(t.key,e.toString());}
+        }catch(Exception e){updateBusy();bridge.fail(t.key,e.toString());}
     }
 }

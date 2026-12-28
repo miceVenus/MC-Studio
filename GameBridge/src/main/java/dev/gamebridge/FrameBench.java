@@ -16,7 +16,9 @@ public final class FrameBench {
     public static boolean hideParticles(){return particles;}
     private final GameBridge bridge;
     private final ClientView view;
-    private Job current;
+    private volatile Job current;
+    private volatile boolean scheduled;
+    boolean busy(){return scheduled || current!=null;}
     private volatile Job sampling;
     private Job serverJob;
     private long serverBegin;
@@ -32,6 +34,7 @@ public final class FrameBench {
     }
 
     void request(String key,JsonObject args,Lab lab,long expires){
+        check(!busy(),"Already measuring");
         check(!lab.level.getServer().tickRateManager().isFrozen(),"Resume simulation before measuring");
         var ids=new HashSet<UUID>();
         for(var item:args.getAsJsonArray("subjects")){
@@ -43,14 +46,15 @@ public final class FrameBench {
         check(Set.of("baseline","no_glow","no_animation","no_particles","no_lod").contains(variant)||variant.matches("lod_[0-7]"),"Unknown variant");
         var job=new Job(key,variant,ids,integer(args,"warmupMs",0,60000,2000),
                 integer(args,"durationMs",500,120000,8000),expires);
+        scheduled=true;
         Minecraft.getInstance().execute(()->{
-            if(current!=null){bridge.fail(key,"Already measuring");return;}
             try{
                 check(System.currentTimeMillis()<expires,"Expired benchmark");
                 current=job;
                 job.restore=view.benchCamera(args);
                 job.init();
             }catch(RuntimeException ex){finish(ex);}
+            finally{scheduled=false;}
         });
     }
     boolean draw(LivingEntity entity,Object model){

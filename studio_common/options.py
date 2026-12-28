@@ -123,7 +123,17 @@ def options(studio, action):
             args.update(pos=items(INT, 2, 2), y=INT)
         if action == "window":
             args["bounds"] = items(INT, 4, 4)
+            args["y_range"] = items(INT, 2, 2)
             required.append("bounds")
+        if action == "voxel":
+            args.update(at=items(INT, 3, 3), sight=STR)
+        if action == "export_atlas":
+            args.update(kind=enum("nfm", "raw"))
+        if action == "edit":
+            args.update(
+                expect=STR, layout=BOOL, trace=BOOL,
+                patch={**OBJ, "description": "Inline world-edit/1 with set, fill or move ops in world XYZ."},
+            )
         if action == "survey":
             args.update(seeds=items(SEED, 1, 500), count=number(1, 500))
         if action == "looks":

@@ -146,9 +146,43 @@ function pick(x,y,through) {
   const hit=renderer.hit(current,px,py,through);
   inspect(hit?.index,hit?.normal);
 }
+let trail;
+function drawTrail(){
+  if(!trail){
+    trail=document.createElement("canvas");
+    trail.id="playtest-trail";
+    trail.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
+    canvas.after(trail);
+    window.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="t")trail.hidden=!trail.hidden;});
+  }
+  const w=trail.width=canvas.width,h=trail.height=canvas.height;
+  const ctx=trail.getContext("2d"),scale=w/canvas.clientWidth;
+  ctx.lineJoin="round";ctx.lineCap="round";
+  for(const [key,color] of [["previous","#a288ee"],["planned","#ffbe56"],["actor","#ee6385"],["walked","#40f5d6"]]){
+    if(!data.trace[key]?.length)continue;
+    ctx.lineWidth=(key==="previous"?6:3)*scale;
+    let end;
+    ctx.beginPath();ctx.strokeStyle=color;
+    ctx.setLineDash(key==="planned"?[6*scale,5*scale]:[]);
+    for(const p of data.trace[key]){
+      const q=current.project(add(p,[0,.12,0]));
+      if(!q || p[1]>cap+1 || p.some((x,i)=>x<0||x>data.size[i])){end=null;continue;}
+      const at=[(1+q[0])*w*.5,(1-q[1])*h*.5];
+      if(end)ctx.lineTo(...at);else ctx.moveTo(...at);
+      end=at;
+    }
+    ctx.stroke();
+    if(end&&key==="walked"){
+      ctx.beginPath();ctx.arc(...end,6*scale,0,2*Math.PI);
+      ctx.fillStyle=data.trace.failed?"#ff4c47":color;ctx.fill();
+      ctx.strokeStyle="#fff";ctx.lineWidth=1.5*scale;ctx.stroke();
+    }
+  }
+}
 function draw(){
   current=makeCamera();
   renderer.render(current,night,gridOn,clay);
+  if(data.trace)drawTrail();
   if(marks) for(const pin of $("pins").children) {
     const m=data.markers[pin.dataset.key];
     const p=current.project(add(m.at,[.5,1.3,.5]));
@@ -305,7 +339,7 @@ function batch(){
 async function main(){
   $("title").textContent=data.title;
   $("slice").max=sy-1;$("slice").disabled=sy===1;
-  $("profile").textContent=data.models+" / "+data.palette.length+" 种状态使用资源模型，其余为近似显示。";
+  $("profile").textContent=data.texture_hint;
   if(query.has("y"))cap=clamp(Number(query.get("y")),0,sy-1);
   if(query.has("clip"))crop=query.get("clip").split(",").map(Number);
   if(query.has("group"))selectGroup(query.get("group"));

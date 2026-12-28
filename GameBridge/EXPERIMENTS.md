@@ -12,6 +12,8 @@ python BattleStudio demo GameBridge/examples/expedition.yaml
 
 ## 用命令逐步调试
 
+长流程可使用 [Tick 加速与事件停止](TICKS.md)。YAML 的 `accelerate` 默认用原版 sprint，`step` 可指定倍率或目标 TPS。涉及真实按键、客户端演出和性能测量时保留常速。
+
 ~~~powershell
 python GameBridge build
 python GameBridge --name travel start --audio virtual

@@ -12,9 +12,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "GameBridge"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
+
+from resource_roundtrip import fixture, write_bundle
 
 from entitystudio import workspace
-from examples.resource_roundtrip import fixture, write_bundle
 
 BASE = Path(__file__).resolve().parents[1]
 

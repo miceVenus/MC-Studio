@@ -41,14 +41,27 @@ const tabs={
  timeline:[['段 / 刻','事件','实体','数据摘要'],data.timeline.map(e=>[e.trace+' / '+e.tick,e.event,e.actor||'—',e.detail])],
  counts:[['序号','事件','次数','占比'],Object.entries(data.counts).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>[i+1,k,v,(100*v/count).toFixed(2)+'%'])]
 };
-let tab=data.checks.length?'checks':'steps';
+if(data.fights.length){
+ const outcomes={win:'击杀',loss:'阵亡',mutual:'同归于尽',timeout:'超时'};
+ const btn=add($('nav'),'button','战斗机器人');btn.dataset.tab='bots';
+ const detail=add($('nav'),'button','操作记录');detail.dataset.tab='decisions';
+ tabs.bots=[['策略 / 种子','结果 / 用时','剩余生命 · 玩家 / 目标','实测及配置'],data.fights.map(f=>[
+  (f.name||f.config?.style||'—')+' / '+f.config?.seed,
+  (outcomes[f.outcome]||f.outcome||'未完成')+' · '+(f.ticks??'—')+' tick',
+  (f.hp??'—')+' / '+(f.targetHp??'—'),JSON.stringify(f,null,2)])];
+ tabs.decisions=[['段 / 刻','动作','位置 / 距离','记录'],data.timeline.filter(e=>e.event.includes('battlestudio.')).map(e=>{
+  let d={};try{d=JSON.parse(e.detail)}catch{}
+  const position=d.x==null?'—':[d.x,d.y,d.z].map(v=>Number(v).toFixed(1)).join(', ')+' / '+Number(d.distance).toFixed(1);
+  return [e.trace+' / '+e.tick,d.state||d.source||e.event,position,e.detail]})];
+}
+let tab=data.fights.length?'bots':data.checks.length?'checks':'steps';
 function draw(){
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.tab===tab);
  const [headers,rows]=tabs[tab],query=$('input').value.trim().toLowerCase(),body=$('tbody');
  $('thead').replaceChildren();body.replaceChildren();
  const title=add($('thead'),'tr');headers.forEach(h=>add(title,'th',h));
  const shown=rows.filter(r=>JSON.stringify(r).toLowerCase().includes(query));
- $('#n').textContent=shown.length+' / '+rows.length+' 条'+(tab==='timeline'?' · 最多展示前 2500 条关键事件':'');
+ $('#n').textContent=shown.length+' / '+rows.length+' 条'+(['timeline','decisions'].includes(tab)?' · 来自前 2500 条关键事件':'');
  for(const row of shown){
    const tr=add(body,'tr');
    row.slice(0,4).forEach((value,i)=>{

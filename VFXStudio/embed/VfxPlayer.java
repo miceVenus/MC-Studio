@@ -1,6 +1,5 @@
 package studio.embed;
 
-import java.io.*;
 import java.util.*;
 import java.util.function.*;
 import net.minecraft.client.Minecraft;
@@ -23,21 +22,23 @@ public final class VfxPlayer implements AutoCloseable {
         var pose=Pose.at(p);return ignored->name->pose;
     }
     private static final class Instance {
+        final VfxClip clip;
         final Object group;
         final long start;
         final EventClock clock;
         Follow owner;
         Map<String,Pose> poses=new HashMap<>();
         double last=-1;
-        Instance(Object group,Follow owner,long start,EventClock clock){
+        Instance(VfxClip clip,Object group,Follow owner,long start,EventClock clock){
+            this.clip=clip;
             this.group=Objects.requireNonNull(group);this.owner=Objects.requireNonNull(owner);
             this.start=start;this.clock=clock;
         }
-        boolean update(float partial,Set<String> names){
+        boolean update(float partial){
             if(owner==null)return true;
             var sample=owner.sample(partial);
             if(sample==null)return false;
-            for(var name:names){
+            for(var name:clip.bindings){
                 var pose=sample.apply(name);
                 if(pose==null)return false;
                 poses.put(name,pose);
@@ -46,8 +47,10 @@ public final class VfxPlayer implements AutoCloseable {
         }
     }
     private record Warning(Object group,Vec3 center,long start,int ticks,Telegraph.Shape shape){}
+    /** Legacy access to the selected default. Other clips are loaded on demand. */
     public final VfxClip clip;
-    private final Set<String> bindings=new LinkedHashSet<>();
+    private final VfxCatalog catalog=new VfxCatalog();
+    private final VfxCatalog.Entry selected;
     private final Map<Object,Instance> active=new LinkedHashMap<>();
     private final Map<Object,Warning> alerts=new LinkedHashMap<>();
     private final Consumer<RenderLevelStageEvent> renderer=this::render;
@@ -58,14 +61,14 @@ public final class VfxPlayer implements AutoCloseable {
     private boolean closed;
     private int lastWarningVertices;
     public VfxPlayer(){this(()->Minecraft.getInstance().level.getGameTime());}
+    public VfxPlayer(String name){this(()->Minecraft.getInstance().level.getGameTime(),name);}
     /** Supply the host's synchronized tick clock when it differs from ClientLevel.gameTime. */
-    public VfxPlayer(LongSupplier clock){
+    public VfxPlayer(LongSupplier clock){this(clock,ASSET);}
+    /** Select a default by key, resource ID or exported /assets/... path. */
+    public VfxPlayer(LongSupplier clock,String name){
         this.clock=Objects.requireNonNull(clock);
-        try(var stream=VfxPlayer.class.getResourceAsStream(ASSET)){
-            if(stream==null)throw new FileNotFoundException(ASSET);
-            clip=VfxClip.load(stream);
-        }catch(IOException ex){throw new UncheckedIOException(ex);}
-        for(var track:clip.tracks)bindings.add(track.binding());
+        selected=VfxCatalog.entry(name);
+        clip=catalog.load(name);
         NeoForge.EVENT_BUS.addListener(renderer);
         NeoForge.EVENT_BUS.addListener(logout);
     }
@@ -84,14 +87,29 @@ public final class VfxPlayer implements AutoCloseable {
         var instance=active.get(key);return instance==null?null:instance.poses.get(binding);
     }
     public void onMarker(BiConsumer<Object,VfxClip.Marker> consumer){onMarker=Objects.requireNonNull(consumer);}
-    public EventClock timing(int ticks){return EventClock.fit(clip.duration,SYNC_TICK,ticks);}
-    public boolean play(Object key,Vec3 point,long start){return play(key,key,fixed(point),start,timing(DEFAULT_EVENT_TICKS));}
+    public VfxClip clip(String name){return catalog.load(name);}
+    public void preloadAll(){catalog.preloadAll();}
+    public EventClock timing(int ticks){return selected.timing(ticks);}
+    public EventClock timing(String name,int ticks){return VfxCatalog.entry(name).timing(ticks);}
+    public EventClock timing(String name){return VfxCatalog.entry(name).timing();}
+    public boolean play(Object key,Vec3 point,long start){return play(selected.key(),key,point,start);}
     public boolean play(Object key,Object cast,Follow source,long start,EventClock timeline){
+        return play(selected.key(),key,cast,source,start,timeline);
+    }
+    public boolean play(String name,Object key,Vec3 point,long start){
+        return play(name,key,key,fixed(point),start);
+    }
+    public boolean play(String name,Object key,Object cast,Follow source,long start){
+        return play(name,key,cast,source,start,timing(name));
+    }
+    /** Keys identify live instances across the whole player. Cast groups may span multiple clips. */
+    public boolean play(String name,Object key,Object cast,Follow source,long start,EventClock timeline){
         if(!ready()||active.containsKey(key)||active.size()>=128)return false;
-        if(timeline.sourceLength()!=clip.duration)throw new IllegalArgumentException("Wrong clip length");
+        var entry=VfxCatalog.entry(name);
+        if(timeline.sourceLength()!=entry.duration())throw new IllegalArgumentException("Wrong clip length for "+name);
         if(gameTime()-start>timeline.end())return false;
-        var item=new Instance(cast,source,start,timeline);
-        if(!item.update(0,bindings))return false;
+        var item=new Instance(catalog.load(name),cast,source,start,timeline);
+        if(!item.update(0))return false;
         active.put(Objects.requireNonNull(key),item);return true;
     }
     /** Freeze the most recently sampled world transforms and finish playback. */
@@ -146,13 +164,13 @@ public final class VfxPlayer implements AutoCloseable {
             var effect=entry.getValue();
             double age=now-effect.start;
             if(age<0)continue;
-            if(!effect.update(partial,bindings)){it.remove();continue;}
+            if(!effect.update(partial)){it.remove();continue;}
             double t=Math.max(effect.last,effect.clock.source(age));
-            if(t>effect.last)clip.crossed(effect.last,t,m->signals.add(Map.entry(entry.getKey(),m)));
+            if(t>effect.last)effect.clip.crossed(effect.last,t,m->signals.add(Map.entry(entry.getKey(),m)));
             effect.last=t;
             if(age>=effect.clock.end()){it.remove();continue;}
             if(mesh.count()>=250000)continue;
-            clip.draw(t,new VfxClip.Sink(){
+            effect.clip.draw(t,new VfxClip.Sink(){
                 Pose current;
                 public void emit(VfxClip.Track track,VfxClip.Mode mode,VfxClip.Op op,float[] data){
                     Pose next=effect.poses.get(track.binding());

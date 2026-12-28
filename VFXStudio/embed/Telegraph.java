@@ -42,6 +42,15 @@ public final class Telegraph {
     }
     public static Shape circle(double radius,int rgb){return ring(0,radius,rgb);}
     public static Shape ring(double inner,double outer,int rgb){return arc(0,0,inner,outer,0,360,rgb);}
+    /** Convert Entity.getYRot() in degrees once. Minecraft +90 faces -X. */
+    public static double fromMinecraftYaw(double yRot){
+        if(!Double.isFinite(yRot))throw new IllegalArgumentException("Invalid Minecraft yaw");
+        return -yRot;
+    }
+    /**
+     * Reach in blocks, yaw and opening in degrees. The center points along (+sin yaw, +cos yaw) in XZ.
+     * For a Minecraft entity pass fromMinecraftYaw(entity.getYRot()) or -entity.getYRot().
+     */
     public static Shape sector(double reach,double yaw,double degrees,int rgb){return arc(0,0,0,reach,yaw,degrees,rgb);}
     private static void rect(Vertex v,double x,double z,double w,double h,int c){
         v.at(x,z,c);v.at(x+w,z,c);v.at(x+w,z+h,c);v.at(x,z+h,c);

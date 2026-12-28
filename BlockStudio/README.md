@@ -15,6 +15,7 @@ BlockStudio 是面向 AI Agent 的 Minecraft Java 版建筑与关卡工具。通
 - **[Mod 资源](docs/bridge.md)**　读取本地 JAR 和资源包中的方块模型与贴图，导入旧版结构，分块导出大型建筑。
 - **[关卡检查](docs/audit.md)**　查找悬空方块、断裂结构和净空不足的位置，对比机关触发前后的路线。
 - **[混合寻路](docs/journey.md)**　在同一条路线上组合步行、乘船、潜水、倒置行走、气流飞行和轨道交通，用第一人称视角检查地标是否可见。
+- **[关卡实走](docs/playtest.md)**　通过 GameBridge 测试纯步行、探索、视线、追逐和逃生，保存失败现场，在 3D 预览中定位卡点并比较改版前后的表现。
 
 ## 快速上手
 
@@ -39,6 +40,8 @@ python -m blockstudio build out/gate.json -o out/gate
 ```
 
 用浏览器打开 `out/gate/preview.html` 查看 3D 预览。结构文件位于 `out/gate/resources/data/demo/structure/gate.nbt`。
+
+默认用色块检查造型。定稿时，命令行可通过 `--assets` 或 `--profile` 导入[本地材质](docs/bridge.md)，MCP 可传 `bake_textures=true` 烘焙贴图。缺少贴图的方块保留色块。
 
 要让其他项目直接引用这份源码，请激活该项目的 Python 环境，再到 BlockStudio 根目录执行 `python -m pip install -e .`。
 

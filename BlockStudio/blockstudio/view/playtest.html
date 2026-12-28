@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>BlockStudio · 关卡实走</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:32px 4vw 56px;background:#101719;color:#ecf3ef;font:14px/1.7 system-ui,"Microsoft YaHei",sans-serif;--dim:#9cb1b0;--green:#6ee1c5;--gold:#ffc471;--red:#ff9181}
+a{color:var(--green);text-underline-offset:5px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{padding-bottom:12px;border-bottom:1px solid #304144}header b{letter-spacing:.08em}h1{font-size:32px;line-height:1.3;overflow-wrap:anywhere;margin:.7em 0 .25em}
+h2{font-size:15px;margin:0 0 10px}small,.sub{color:var(--dim);font-size:13px}strong{font:600 24px ui-monospace,monospace;display:block}
+#status{font-weight:bold;border:1px solid currentColor;padding:3px 14px;border-radius:20px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin:24px 0}
+section{padding:18px 20px;margin-top:16px;border-radius:12px;background:#192427;border:1px solid #293a3e}
+#stats section{margin:0;padding:12px 16px}canvas{width:100%;display:block;cursor:crosshair;border-radius:8px;background:#111b1e}
+#legend{font-size:13px;margin-bottom:10px}#map{height:280px}#profile{height:115px;margin:8px 0}
+input{width:100%;accent-color:var(--green)}output,code{font:13px/1.8 ui-monospace,monospace;overflow-wrap:anywhere}output{color:var(--green)}
+img{max-width:100%;border-radius:8px;margin-top:14px}table{width:100%;text-align:left;font-variant-numeric:tabular-nums;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #2b3b40}
+th{font-weight:500;color:var(--dim)}td:first-child{overflow-wrap:anywhere}#issue{border-left:3px solid var(--red)}
+[hidden]{display:none!important}
+</style>
+<header><b>BlockStudio &nbsp; / &nbsp; 关卡实走</b><nav><a href="plan.json">路线计划</a><a href="run.json">完整回执</a></nav></header>
+<div class="row"><h1 id="name"></h1><span id="status"></span></div><div class="sub" id="context"></div>
+<div id="stats"></div>
+<section><div class="row"><h2>路线与高度</h2><div id="legend"><span id="prior" style="color:#b7a3ff" hidden>━ 上次实走　</span><span style="color:var(--gold)">┄ 计划</span>　<span style="color:var(--green)">━ 本次实走</span><span id="actor" style="color:#ff879d" hidden>　━ 追兵</span>　北 ↑</div></div>
+<canvas id="map" aria-label="路线俯视图"></canvas><canvas id="profile" aria-label="高度变化"></canvas>
+<input type="range" id="slider" min="0" aria-label="按采样点回看位置">
+<div class="row"><output id="readout"></output><a id="preview" href="preview.html" hidden>打开 3D 预览 · T 切换轨迹</a></div></section>
+<section id="issue" hidden><div class="row"><h2 id="why"></h2><a href="failure.json">查看现场与操作记录</a></div><div id="detail"></div>
+<code id="near"></code><img hidden id="photo" alt="失败时第一人称截图"></section>
+<section id="change" hidden><div class="row"><h2 id="verdict"></h2><a href="comparison.json">对比数据</a></div><table id="delta"></table></section>
+<section id="sight" hidden><h2>地标 · 实测视角与场景几何</h2><table id="landmarks"></table></section>
+<p class="sub">坐标已扣除实机平移。高度图横轴为各自的行进距离。缺失的观测值显示为 —。</p>
+<script type="application/json" id="run">@@RUN@@</script>
+<script>
+const $=id=>document.getElementById(id),d=JSON.parse($("run").textContent),m=d.metrics;
+const labels={ticks:"模拟 tick",distance:"行进距离",jumps:"实际跳跃",jump_inputs:"跳跃按键",max_stall_ticks:"最长停滞",head_hits:"顶头",wall_hits:"碰墙",ascents:"上升采样",damage:"受到伤害",end_y:"结束高度",max_gap:"最大间距",end_gap:"终点间距",gates:"经过区域",actor_gates:"追兵经过区域",max_lag_ticks:"掉队 tick",airborne_ticks:"离地 tick",detour:"路程比",nodes:"通过节点",max_rise:"单次上升",sprinted:"观察到疾跑"};
+labels.elapsed_ms="实际耗时 ms";
+function fmt(x){return x==null?"—":typeof x==="number"?+x.toFixed(2):String(x)}
+function line(table,cells,header=false){
+ const tr=document.createElement("tr");for(const x of cells){const v=document.createElement(header?"th":"td");v.textContent=x;tr.append(v)}$(table).append(tr)
+}
+const state={passed:["验收通过","--green"],failed:["验收失败","--red"],unverified:["证据不足","--gold"]}[d.outcome];
+$("name").textContent=d.policy.id;$("status").textContent=state[0];$("status").style.color="var("+state[1]+")";
+$("context").textContent=d.policy.mode+"   ·   "+d.planned.length+" 个计划节点   ·   "+d.walked.length+" 个实测样本"+(m.elapsed_ms==null?"":"   ·   "+fmt(m.elapsed_ms/1000)+" 秒");
+$("preview").hidden=!d.preview;
+$("prior").hidden=!d.previous.length;
+$("actor").hidden=!d.actor.length;
+for(const key of ["ticks","distance","jumps","jump_inputs","max_stall_ticks","head_hits","wall_hits"]){
+ const box=document.createElement("section"),label=document.createElement("small"),value=document.createElement("strong");
+ label.textContent=labels[key];value.textContent=fmt(m[key]);box.append(label,value);$("stats").append(box)
+}
+const f=d.failure;
+const reasons={stalled:"前进受阻",missing_telemetry:"已抵达，缺少观测",unseen_approach:"进门前未看到引导物",unseen_landmark:"未看到地标",lost_pursuer:"追兵掉队",pursuer_behind:"追兵未跟上",unsafe_exit:"出口距离不足",missed_gate:"未经过指定区域",max_jumps:"跳跃次数超限",max_head_hits:"顶头次数超限",max_wall_hits:"碰墙次数超限",timeout:"超时",lost_acceptance:"失去通过状态",lost_arrival:"本次未能抵达",slower:"耗时增加",more_jumps:"跳跃增加",more_wall_hits:"碰墙增加",more_head_hits:"顶头增加"};
+if(f){
+ $("issue").hidden=false;
+ const why="节点 "+f.index+" · "+(reasons[f.code]||f.code)+(f.crosshair?.block?" · 准星指向 "+f.crosshair.block:"");
+ $("why").textContent=why;
+ $("context").textContent+="   ·   "+why;
+ $("detail").textContent="地图坐标 "+f.world.map(fmt).join("  /  ")+(d.unverified.length?"　缺少观测 "+d.unverified.join(", "):"");
+ $("near").textContent=[...new Set(f.nearby.map(x=>[x.group,x.node,x.block].filter(Boolean).join(" / ")))].slice(0,5).join("　");
+ if(f.photo==="failure.png"){$("photo").hidden=false;$("photo").src="failure.png"}
+}
+const b=d.baseline;
+if(b){
+ $("change").hidden=false;$("verdict").textContent=b.regressed?"发现回归 · "+b.reasons.map(r=>reasons[r]||r).join("、"):"与基准对比";
+ line("delta",["指标","基准","当前","变化"],true);
+ for(const [k,v] of Object.entries(b.delta))line("delta",[labels[k]||k,fmt(b.before.metrics[k]),fmt(b.after.metrics[k]),(v>0?"+":"")+fmt(v)])
+}
+if(Object.keys(d.landmarks).length){
+ $("sight").hidden=false;line("landmarks",["地标","可见采样","首次可见 tick","最近一次未见原因"],true);
+ for(const [k,v] of Object.entries(d.landmarks))line("landmarks",[k,v.visible+" / "+v.samples,fmt(v.first_tick),v.last_miss?.reason||"—"])
+}
+function elevation(rows){
+ let x=0;return rows.map((p,i)=>{if(i)x+=Math.hypot(...p.map((v,k)=>v-rows[i-1][k]));return [x,-p[1]]})
+}
+const paths=[d.previous,d.planned,d.actor,d.walked];
+const routes={map:paths.map(arr=>arr.map(p=>[p[0],p[2]])),profile:paths.map(elevation)};
+const control=$("slider");control.value=control.max=Math.max(0,d.walked.length-1);control.disabled=!d.walked.length;
+function plot(id){
+ const c=$(id),w=c.clientWidth,h=c.clientHeight,scale=window.devicePixelRatio||1;
+ c.width=w*scale;c.height=h*scale;const g=c.getContext("2d");g.scale(scale,scale);
+ g.strokeStyle="#1f3033";g.lineWidth=1;g.beginPath();
+ for(let x=0;x<w;x+=28){g.moveTo(x,0);g.lineTo(x,h)}for(let y=0;y<h;y+=28){g.moveTo(0,y);g.lineTo(w,y)}g.stroke();
+ const all=routes[id].flat(),bounds=[0,1].map(k=>{let low=Infinity,high=-Infinity;for(const p of all){low=Math.min(low,p[k]);high=Math.max(high,p[k])}return [(high+low)/2,Math.max(1,high-low)]});
+ let sx=(w-44)/bounds[0][1],sy=(h-40)/bounds[1][1];if(id==="map")sx=sy=Math.min(sx,sy);
+ const pt=p=>[w/2+(p[0]-bounds[0][0])*sx,h/2+(p[1]-bounds[1][0])*sy];
+ const dot=(p,col,r)=>{g.beginPath();g.arc(...pt(p),r,0,Math.PI*2);g.fillStyle=col;g.fill()};
+ routes[id].forEach((path,k)=>{
+  if(!path.length)return;
+  g.lineWidth=[7,4,3,3][k];g.lineJoin="round";g.strokeStyle=["#a288ee","#efb959","#ff879d","#6ee1c5"][k];g.setLineDash(k===1?[7,6]:[]);g.beginPath();
+  path.forEach((p,i)=>i?g.lineTo(...pt(p)):g.moveTo(...pt(p)));g.stroke();
+  if(k===2&&path[+control.value])dot(path[+control.value],"#ff879d",5);
+  if(k===3){dot(path[0],"#6ee1c5",5);dot(path.at(-1),f?"#ff7868":"#6ee1c5",7);dot(path[+control.value],"#fff",4)}
+ });
+ c.onpointerdown=e=>{
+  let best=Infinity,index=0;
+  routes[id][3].forEach((p,i)=>{const [x,y]=pt(p),distance=Math.hypot(x-e.offsetX,y-e.offsetY);if(distance<best){best=distance;index=i}});
+  control.value=index;draw()
+ }
+}
+function draw(){
+ const i=+control.value;plot("map");plot("profile");
+ const keys=(d.keys[i]||[]).map(k=>k==="forward"?"W":k).join(" + ");
+ $("readout").textContent=d.walked.length?"tick "+d.ticks[i]+"   ·   XYZ  "+d.walked[i].map(fmt).join("  /  ")+"   ·   按键 "+(keys||"—"):"没有取得有效轨迹"
+}
+control.oninput=draw;window.addEventListener("resize",draw);draw();
+</script></html>

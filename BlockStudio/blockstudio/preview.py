@@ -6,9 +6,11 @@ import html as markup
 import re
 import zlib
 from pathlib import Path
+from zipfile import BadZipFile
 
 from .assets import CUBE, Assets, faces
 from .common import dumps
+from .preview_sources import TextureBake
 
 VIEW = Path(__file__).with_name("view")
 COLORS = {
@@ -162,9 +164,10 @@ def _boxes(look, form, props, info, key):
     return info.get("boxes") or [CUBE]
 
 
-def appearance(scene, state, assets, report):
+def appearance(scene, state, assets, report, defaults=None):
     key = state.id
-    info = scene.catalog.physical(state)
+    catalog = defaults if defaults is not None and key not in scene.catalog.blocks else scene.catalog
+    info = catalog.physical(state)
     props = {**info.get("default", {}), **dict(state.properties)}
     look = scene.source.get("appearance", {}).get(key, {})
     form = look.get("shape", shape(key))
@@ -200,9 +203,19 @@ def appearance(scene, state, assets, report):
             report["model_states"] += 1
             if key in assets.special:
                 report.setdefault("static_adapters", []).append(str(state))
-        except (KeyError, IndexError, AttributeError, TypeError, ValueError, OverflowError, OSError) as exc:
+        except (
+            KeyError,
+            IndexError,
+            AttributeError,
+            TypeError,
+            ValueError,
+            OverflowError,
+            OSError,
+            BadZipFile,
+        ) as exc:
             geo = None
-            report["fallback"][str(state)] = str(exc)[:160]
+            reason = "Unreadable resource" if isinstance(exc, OSError) else str(exc)[:160]
+            report["fallback"][str(state)] = reason
     if geo is None:
         geo = []
         for n, box in enumerate(boxes):
@@ -238,6 +251,25 @@ def appearance(scene, state, assets, report):
     }
 
 
+def _texture_summary(report, states, available):
+    total, matched = report["states"], report["model_states"]
+    missing = total - matched
+    report["approximate_states"] = missing
+    if report["texture_mode"] == "shape":
+        report["texture_hint"] = "色块预览，用于检查形状。确认造型后可导入贴图烘焙。"
+        return
+    hint = f"贴图烘焙覆盖 {matched}/{total} 种方块状态。"
+    if missing:
+        examples = list(report["fallback"])[:3] or [str(s) for s in states[:3]]
+        report["fallback_examples"] = [s[:120] for s in examples]
+        hint += f"{missing} 种使用色块。"
+        if not available:
+            hint += "未找到可用资源，可通过 BLOCKSTUDIO_PROFILE 指定本地配置。"
+    if available and report.get("skipped_sources"):
+        hint += "部分本地资源不可用，请检查预览配置。"
+    report["texture_hint"] = hint
+
+
 def payload(scene, sources=(), *, clip=None, group=None):
     def kept(p, c):
         if c.state.air or (group and not (c.group == group or c.group.startswith(group + "/"))):
@@ -251,9 +283,19 @@ def payload(scene, sources=(), *, clip=None, group=None):
     ids = {s: i for i, s in enumerate(states)}
     sx, _, sz = scene.size
     report = {"states": len(states), "model_states": 0, "textures": 0, "fallback": {}}
-    with Assets(sources) as assets:
-        palette = [appearance(scene, state, assets, report) for state in states]
+    report["texture_mode"] = "bake" if sources else "shape"
+    defaults = None
+    with Assets() as assets:
+        if isinstance(sources, TextureBake):
+            defaults, skipped = sources.load(assets)
+            if skipped:
+                report["skipped_sources"] = skipped
+        else:
+            for source in sources:
+                assets.add(source)
+        palette = [appearance(scene, state, assets, report, defaults) for state in states]
         textures = assets.images
+        _texture_summary(report, states, bool(assets.layers))
     report["textures"] = len(textures)
     operations = list(scene.operations.values())
     nodes = {op["uid"]: i for i, op in enumerate(operations)}
@@ -288,13 +330,16 @@ def payload(scene, sources=(), *, clip=None, group=None):
         "markers": scene.markers,
         "cameras": camera,
         "models": report["model_states"],
+        "texture_hint": report["texture_hint"],
         "warnings": len(scene.warnings),
     }
     return data, report
 
 
-def html(scene, *, assets=(), report=None, clip=None, group=None):
+def html(scene, *, assets=(), report=None, clip=None, group=None, trace=None):
     data, stats = payload(scene, assets, clip=clip, group=group)
+    if trace is not None:
+        data["trace"] = trace
     if report is not None:
         report.update(stats)
     page = (VIEW / "index.html").read_text(encoding="utf8")

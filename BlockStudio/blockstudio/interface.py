@@ -103,6 +103,7 @@ MANUAL = {
     "level": "level.md",
     "audit": "audit.md",
     "journey": "journey.md",
+    "playtest": "playtest.md",
 }
 
 
@@ -265,6 +266,21 @@ def guide_topic(topic=None):
         from .routes import guide_routes
 
         return guide_routes()
+    if topic == "playtest":
+        from .playtest_rules import CASE, MODES
+
+        return {
+            **describe(table[topic]),
+            "manual": "manual.playtest",
+            "format": CASE,
+            "modes": list(MODES),
+            "example": {
+                "id": "ramp",
+                "mode": "forward_only",
+                "max_stuck_ticks": 20,
+                "failure_capture": {"screenshot": True, "history_seconds": 5},
+            },
+        }
     if topic == "journey":
         from .journey import FORMAT, KINDS
 

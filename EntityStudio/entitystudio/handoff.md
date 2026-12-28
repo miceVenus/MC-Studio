@@ -92,3 +92,7 @@ NeoForge.EVENT_BUS.addListener((StudioCueEvent event) -> {
 当前战斗动作按 `start → lock → warning → damage → knockback → end` 排序。同一刻可以附加多个表现信号，`damage` 在每次施法中只触发一次。默认攻击以目标脚底判断锁定圆和垂直距离。显式绑定的攻击区域用目标包围盒中心作点判定。两者仍需通过阵营、存活、视线和游戏伤害规则。技能额外击退只作用于本次成功受伤且仍存活的目标，游戏原有受击反馈单独生效。
 
 区域定义的长宽高、半径和长度都是像素，`start`、`end` 为闭区间。开启 `useAttackRadius` 时按本次施法半径换算。扫掠体把最近 `history` 个原动画刻内的轨迹切成每刻 `samples` 段，连接为胶囊体并集，使用当前实体的变换。局部受击、弱点、发射方向和引导区域用于检查和扩展，不会自动改变游戏伤害、生成弹射物或播放特效。
+
+## 移动施法记录
+
+动态检查另用 `entitystudio.combat-trace-input/1` 传入单次施法的世界轨迹，不修改上面的 v1 包。用 `actor`、`dimension`、`cast`、`startGameTime` 对齐根姿态、玩家包围盒、挂点、服务端区域和结算。VFX 跟随点记录实际位置，脱离时把 `follow` 写为 `false`。Java 可直接调用随运行时导出的 `CombatRecorder`。完整接口见源码目录中的 `EntityStudio/TRACE.md`。

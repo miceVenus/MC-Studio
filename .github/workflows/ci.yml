@@ -44,13 +44,35 @@ jobs:
         run: |
           python -m pip wheel --no-deps . -w dist
           python -m pip install dist/*.whl
+      - name: Select stable Chrome for BlockStudio on Linux
+        if: runner.os == 'Linux'
+        run: |
+          browser="$(command -v google-chrome)"
+          "$browser" --version
+          echo "BLOCKSTUDIO_BROWSER=$browser" >> "$GITHUB_ENV"
+          echo "MCSTUDIO_BROWSER=$browser" >> "$GITHUB_ENV"
       - name: Run native, cross-studio and MCP tests
         run: python tools/test.py -v
+      - name: Verify each source editor with only the shared layer
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          for studio in VFXStudio WorldStudio; do
+            target="$RUNNER_TEMP/isolated-$studio"
+            mkdir "$target"
+            cp -R "$studio" studio_common LICENSE pyproject.toml "$target/"
+            (
+              cd "$target"
+              python -S -m "$studio" init example.json
+              python -S -m "$studio" preview example.json -o preview.html
+              test -s preview.html
+            )
+          done
       - name: Verify the installed distribution away from the source tree
         shell: bash
         run: |
           cd "$RUNNER_TEMP"
-          mcstudio doctor
+          MCSTUDIO_CAPTURE=python mcstudio doctor --check-browser
+          mcstudio guide entity_check
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
           vfxstudio init bloom.json --preset garden
           vfxstudio preview bloom.json -o bloom.html
@@ -67,7 +89,7 @@ jobs:
     timeout-minutes: 8
     strategy:
       matrix:
-        studio: [EntityStudio, GameBridge]
+        studio: [EntityStudio, GameBridge, BlockStudio, BattleStudio]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,8 +109,13 @@ jobs:
             test -s runtime/src/main/java/dev/test/StudioMob.java
             test -s runtime/src/main/resources/META-INF/LICENSE-EntityStudio.txt
             test -s runtime/gradle/wrapper/gradle-wrapper.jar
-          else
+          elif [ "${{ matrix.studio }}" = GameBridge ]; then
             gamebridge check "$GITHUB_WORKSPACE/GameBridge/examples/expedition.yaml"
+          elif [ "${{ matrix.studio }}" = BattleStudio ]; then
+            export BATTLESTUDIO_HOME="$GITHUB_WORKSPACE/BattleStudio"
+            battlestudio check
+          else
+            blockstudio guide
           fi
 
   java:

@@ -47,7 +47,105 @@ class UnifiedStudio(unittest.TestCase):
     def test_list_and_doctor(self):
         names = {m["command"] for m in json.loads(run("list"))["modules"]}
         self.assertEqual(names, {"battle", "entity", "block", "bridge", "vfx", "world"})
-        self.assertTrue(json.loads(run("doctor"))["ok"])
+        info = json.loads(run("doctor"))
+        self.assertTrue(info["ok"])
+        env = info["environment"]
+        self.assertNotIn("test", env["capture"])
+        self.assertTrue(env["gradle"]["wrappers"])
+        self.assertIn("ok", env["jdk21"])
+        self.assertIn("path", env["node"])
+
+    def test_catalog_examples_and_recipes(self):
+        from mcstudio.guide import WORKFLOWS, lookup
+        from mcstudio.mcp import Server
+        from mcstudio.workspace import MODULES, configure
+        from studio_common.tool_help import EXAMPLES, argument_error
+
+        self.root.mkdir()
+        configure()
+        server = Server(self.root, "lab", MODULES)
+        for module, (steps, _) in WORKFLOWS.items():
+            self.assertEqual(lookup(server, module)["steps"], steps.split())
+        for name, example in EXAMPLES.items():
+            self.assertIsNone(argument_error(name, server.schemas[name], example), name)
+        self.assertFalse(list(self.root.iterdir()))
+        from battlestudio.spec import expand
+        from gamebridge.operations import check_fields
+
+        for topic in ("weather", "block_query"):
+            args = lookup(server, topic)["example"]["arguments"]
+            check_fields(args["op"], args["args"])
+        doc = lookup(server, "fixtures")["suite"]
+        file = self.root / "demo.json"
+        file.write_text(json.dumps(doc))
+        self.assertEqual(expand(file)["cases"][0]["setup"][0]["op"], "weather")
+        doc["cases"][0]["reset"] = True
+        file.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(ValueError, "fixtures.*reset"):
+            expand(file)
+        self.assertIsNone(server.bridge.bridge)
+
+    def test_guide_scope_and_input_hints(self):
+        self.root.mkdir()
+        short = json.loads(run("guide", "entity_check"))
+        self.assertEqual(short["example"], {"id": "crystal_crab"})
+        replies = rpc(
+            self.root,
+            [
+                call("mcstudio_guide", topic="entity_check"),
+                call("entity_check", file="crystal_crab.json"),
+                call("lab_command", op="weather", args={}),
+                call("lab_command", op="block", args={"pos": [0, 0, 0], "action": "get"}),
+                call("vfx_init", output="a.json", options={"presett": "garden"}),
+                call("mcstudio_guide", topic="photo"),
+            ],
+        )
+        data = [item["result"] for item in replies]
+        self.assertEqual(data[0]["structuredContent"], short)
+        self.assertEqual(data[1]["structuredContent"]["error"]["example"], short["example"])
+        self.assertFalse(data[2]["structuredContent"]["error"]["example"]["args"]["rain"])
+        self.assertEqual(data[3]["structuredContent"]["error"]["example"]["args"], {"pos": [0, 0, 0]})
+        for result, cue in zip(
+            data[1:5], ("missing id", "rain", "Omit action", "options.preset"), strict=True
+        ):
+            self.assertTrue(result["isError"])
+            self.assertIn(cue, result["content"][0]["text"])
+        self.assertIn("file", data[5]["structuredContent"]["note"])
+        self.assertFalse(list(self.root.iterdir()))
+        visible, hidden = rpc(
+            self.root,
+            [call("mcstudio_guide"), call("mcstudio_guide", topic="weather")],
+            "--modules",
+            "vfx",
+            "--guide",
+        )
+        info = visible["result"]["structuredContent"]
+        self.assertEqual(list(info["modules"]), ["vfx"])
+        self.assertNotIn("weather", info["topics"])
+        self.assertTrue(hidden["result"]["isError"])
+
+    def test_catalog_custom_block_to_nbt(self):
+        from mcstudio.workspace import configure
+        from studio_common.nbt import decode
+
+        configure()
+        from blockstudio import Scene
+
+        self.root.mkdir()
+        recipe = json.loads(run("guide", "catalog"))
+        catalog = self.root / "custom.json"
+        catalog.write_text(json.dumps(recipe["custom.json"]))
+        source = self.root / "platform.json"
+        scene = Scene("eclipse_orrery:platform", (3, 1, 3))
+        scene.block((1, 0, 1), recipe["state"])
+        scene.save(source)
+        report = json.loads(
+            run("block", "build", source, "--strict", "--catalog", catalog, "-o", self.root / "out")
+        )
+        palette = decode(Path(report["template"]).read_bytes())["palette"]
+        self.assertIn({"Name": next(iter(recipe["custom.json"])), "Properties": {"lit": "true"}}, palette)
+        source.write_text(source.read_text(encoding="utf-8").replace("lit=true", "lit=bad"), encoding="utf-8")
+        run("block", "validate", source, "--strict", "--catalog", catalog, code=2)
 
     def test_six_native_clis(self):
         run("init", self.root)

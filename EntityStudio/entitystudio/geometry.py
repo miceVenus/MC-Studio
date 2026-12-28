@@ -75,6 +75,31 @@ def at(data, clip, tick, name, aim=None):
     return binding(data, name, matrices(data, clip, tick, only=bone))
 
 
+def shape_at(data, v, socket, stage):
+    """Expand an authored region at a world anchor. Sweep history is supplied by the caller."""
+    geom = {
+        "pos": socket["pos"],
+        "axes": socket["axes"],
+        "kind": v["kind"],
+        "role": v["role"],
+        "socket": v["socket"],
+    }
+    for field in ("radius", "height", "length"):
+        if field in v:
+            geom[field] = v[field] / 16
+    if v.get("useAttackRadius"):
+        geom["radius"] = (data["boss"]["rage"] if stage == 2 else data["attack"])["radius"]
+    if v.get("feetTest"):
+        geom["feetTest"]=True
+    if "size" in v:
+        geom["size"] = scaled(v["size"], 1 / 16)
+    if "angle" in v:
+        geom["angle"] = v["angle"]
+    if "length" in v:
+        geom["tip"] = clean(add(geom["pos"], scaled(socket["forward"], geom["length"])))
+    return geom
+
+
 def sample(
     data, clip, tick, *, origin=(0, 0, 0), yaw=0, stage=1, aim=None, interval=1, volumes=True, _clock=None
 ):
@@ -124,24 +149,7 @@ def sample(
             continue
         name = v["socket"]
         socket = sockets[name]
-        geom = {
-            "pos": socket["pos"],
-            "axes": socket["axes"],
-            "kind": v["kind"],
-            "role": v["role"],
-            "socket": name,
-        }
-        for field in ("radius", "height", "length"):
-            if field in v:
-                geom[field] = v[field] / 16
-        if v.get("useAttackRadius"):
-            geom["radius"] = (data["boss"]["rage"] if stage == 2 else data["attack"])["radius"]
-        if "size" in v:
-            geom["size"] = scaled(v["size"], 1 / 16)
-        if "angle" in v:
-            geom["angle"] = v["angle"]
-        if "length" in v:
-            geom["tip"] = clean(add(geom["pos"], scaled(socket["forward"], geom["length"])))
+        geom = shape_at(data, v, socket, stage)
         if v["kind"] == "sweep":
             start = max(v.get("start", 0), pose - v["history"])
             steps = math.ceil((pose - start) * v["samples"])

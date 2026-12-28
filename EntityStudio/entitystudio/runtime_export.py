@@ -74,6 +74,8 @@ def render_sources(root, package, namespace, key, mode, target, motion):
     shared = {
         "Definition",
         "RigPose",
+        "CombatTrace",
+        "CombatRecorder",
         "Motion",
         "StudioRenderer",
         "StudioModel",

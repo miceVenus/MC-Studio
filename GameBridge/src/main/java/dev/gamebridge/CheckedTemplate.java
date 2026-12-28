@@ -10,11 +10,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import static dev.gamebridge.Jsons.*;
 
 /** Validate all declared coordinates and registry references before calling Minecraft's placer. */
-record CheckedTemplate(StructureTemplate template,String sha256,List<Integer> size,List<BlockPos> offsets,boolean blockEntities) {
+record CheckedTemplate(StructureTemplate template,String sha256,List<Integer> size,List<BlockPos> offsets,boolean blockEntities,
+                       Map<BlockPos,BlockState> reviewedStates) {
     static String digest(byte[] bytes) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
@@ -25,6 +27,9 @@ record CheckedTemplate(StructureTemplate template,String sha256,List<Integer> si
         return new BlockPos((int)v.x,(int)v.y,(int)v.z);
     }
     static CheckedTemplate read(Path file,ServerLevel level,JsonObject args,long limit) throws Exception {
+        return read(file,level,args,limit,false);
+    }
+    static CheckedTemplate read(Path file,ServerLevel level,JsonObject args,long limit,boolean reviewed) throws Exception {
         check(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) && Files.size(file)<limit,"Missing or oversized structure "+file.getFileName());
         var bytes=Files.readAllBytes(file);
         var hash=digest(bytes);
@@ -46,6 +51,13 @@ record CheckedTemplate(StructureTemplate template,String sha256,List<Integer> si
             }
         } else count=palette(doc.getList("palette",Tag.TAG_COMPOUND));
         var blocks=doc.getList("blocks",Tag.TAG_COMPOUND);
+        Map<BlockPos,BlockState> states=reviewed?new LinkedHashMap<>():Map.of();
+        if(reviewed){
+            check(!doc.contains("palettes"),"Review requires one deterministic palette");
+            check(!doc.contains("entities") || doc.get("entities") instanceof ListTag entities && entities.isEmpty(),
+                    "Review forbids template entities in "+file.getFileName());
+            check(blocks.size()<=ReviewBlocks.LIMIT,"Too many review cells");
+        }
         boolean hasNbt=false;
         var used=new LinkedHashSet<BlockPos>();
         for (int i=0;i<blocks.size();i++) {
@@ -59,10 +71,17 @@ record CheckedTemplate(StructureTemplate template,String sha256,List<Integer> si
             check(block.contains("state",Tag.TAG_INT) && block.getInt("state")>=0 && block.getInt("state")<count,
                     "Invalid palette index at "+p);
             hasNbt|=block.contains("nbt");
+            if(reviewed){
+                var tag=doc.getList("palette",Tag.TAG_COMPOUND).getCompound(block.getInt("state"));
+                var state=NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(),tag);
+                check(!block.contains("nbt") && !state.hasBlockEntity(),
+                        "Review forbids block entity data at "+vector(args,"world",30000000).offset(p));
+                states.put(p,state);
+            }
         }
         var template=level.getStructureManager().readStructure(doc);
         check(size.equals(point(template.getSize())),"Invalid converted template dimensions");
-        return new CheckedTemplate(template,hash,size,List.copyOf(used),hasNbt);
+        return new CheckedTemplate(template,hash,size,List.copyOf(used),hasNbt,states);
     }
     private static int palette(ListTag palette) {
         for (int i=0;i<palette.size();i++) {

@@ -7,7 +7,6 @@ import io
 import json
 import math
 import os
-import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -16,6 +15,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from ._shared import browser as chromium
 from .compiler import home, png, save_atomic
 from .preview import export
 from .schema import encode, number, read, require, revision, validate
@@ -38,35 +38,10 @@ def _decode(uri):
 
 
 def _browser(playwright):
-    from playwright.sync_api import Error as DriverError
-
-    engine = playwright.chromium
-    options = {
-        "headless": True,
-        "args": ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disable-background-networking"],
-    }
-    exe = os.getenv("ENTITYSTUDIO_BROWSER")
-    if exe:
-        require(Path(exe).is_file(), "ENTITYSTUDIO_BROWSER must refer to Chromium")
-        return engine.launch(executable_path=exe, **options)
-    failures = []
-    for choice in (
-        {"channel": "chrome"},
-        {"channel": "msedge"},
-        {},
-        *(
-            {"executable_path": str(p)}
-            for p in [shutil.which("chromium"), shutil.which("chromium-browser")]
-            if p
-        ),
-    ):
-        try:
-            return engine.launch(**choice, **options)
-        except DriverError as err:
-            failures.append(str(err).splitlines()[0])
-    raise RuntimeError(
-        "Install Chrome or Edge, or run python -m playwright install chromium in the toolkit venv. "
-        + " | ".join(failures)
+    return chromium.launch(
+        playwright,
+        chromium.choices(entity=True),
+        ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disable-background-networking"],
     )
 
 

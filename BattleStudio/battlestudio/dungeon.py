@@ -10,7 +10,7 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-from . import runner
+from . import combat, runner
 from .spec import require
 
 HOME = Path(os.environ.get("BATTLESTUDIO_HOME", Path(__file__).resolve().parents[1])).resolve()
@@ -21,12 +21,13 @@ def read(path):
 
 
 def load(path):
-    from ._protocol.plans import load_plan
+    from ._protocol.plans import load_document
 
-    return load_plan(path)
+    return combat.validate_plan(load_document(path))
 
 
 def check(plan, expand=False):
+    agents = combat.bots(plan)
     return {
         "ok": True,
         "format": "gamebridge.experiment/1",
@@ -34,6 +35,11 @@ def check(plan, expand=False):
         "steps": len(plan["steps"]),
         "assertions": sum(len(row.get("assert", {})) for row in plan["steps"]),
         "rebuildsTerrain": any("arena" in row for row in plan["steps"]),
+        **(
+            {"bots": [combat.configuration(bot) for bot in agents], "requires": ["battlestudio"]}
+            if agents
+            else {}
+        ),
         **({"plan": plan} if expand else {}),
     }
 
@@ -41,7 +47,16 @@ def check(plan, expand=False):
 def run(bridge, plan, output=None):
     base = Path(output or HOME / "out")
     folder = base / ("dungeon-" + uuid.uuid4().hex[:12])
-    result = bridge.experiment(plan, folder)
+    if combat.bots(plan):
+        result = combat.execute(bridge, plan, folder)
+        doc = read(folder / "results.json")
+        result["fights"] = [
+            dict(s["result"], trace=s.get("trace"))
+            for s in doc["steps"]
+            if s["action"] == "bot" and "result" in s
+        ]
+    else:
+        result = bridge.experiment(plan, folder)
     try:
         result.update(report=report(folder)["report"])
     except (ValueError, OSError, KeyError, TypeError) as err:
@@ -55,12 +70,15 @@ def demo(args, plan):
 
     if not args.no_build:
         launcher.build(offline=not args.online)
+    mods = list(args.mod)
+    if combat.bots(plan):
+        mods.append(launcher.jar(combat.RUNTIME) if args.no_build else combat.build(args.online))
     size = tuple(map(int, args.size.split("x")))
     require(len(size) == 2, "Use WIDTHxHEIGHT")
     name = args.name or "dungeon-" + uuid.uuid4().hex[:10]
     launcher.create(
         name,
-        mods=args.mod,
+        mods=mods,
         seed=int(plan.get("seed", args.seed)),
         size=size,
         visible=args.visible,
@@ -94,9 +112,7 @@ def evidence(folder, *, timeline=False):
         )
         file = folder / name
         require(
-            file.is_file()
-            and file.resolve().parent == folder
-            and not file.is_symlink(),
+            file.is_file() and file.resolve().parent == folder and not file.is_symlink(),
             f"Missing or linked evidence {name}",
         )
         with file.open("rb") as stream:
@@ -123,23 +139,17 @@ def evidence(folder, *, timeline=False):
     require(required == set(hashes) - {"progress.json"}, "Incomplete evidence")
     if doc["ok"]:
         require(
-            len(doc["steps"]) == len(plan["steps"])
-            and all(row["ok"] for row in doc["steps"]),
+            len(doc["steps"]) == len(plan["steps"]) and all(row["ok"] for row in doc["steps"]),
             "Inconsistent run status",
         )
         require(
-            all(t["ok"] for t in doc["checks"])
-            and len(doc["checks"]) == check(plan)["assertions"],
+            all(t["ok"] for t in doc["checks"]) and len(doc["checks"]) == check(plan)["assertions"],
             "Missing or failed assertion",
         )
-        require(
-            len(doc["sessions"]) == len(trace_files) > 0, "Unfinished capture session"
-        )
+        require(len(doc["sessions"]) == len(trace_files) > 0, "Unfinished capture session")
     for n, row in enumerate(doc["steps"]):
         require(
-            row["index"] == n
-            and n < len(plan["steps"])
-            and row["action"] in plan["steps"][n],
+            row["index"] == n and n < len(plan["steps"]) and row["action"] in plan["steps"][n],
             "Unexpected step",
         )
     counts = Counter()
@@ -184,9 +194,9 @@ def evidence(folder, *, timeline=False):
                             "dimension": row["dimension"],
                             "event": event,
                             "actor": row["actor"],
-                            "detail": json.dumps(
-                                row["data"], ensure_ascii=False, separators=(",", ":")
-                            )[:1100],
+                            "detail": json.dumps(row["data"], ensure_ascii=False, separators=(",", ":"))[
+                                :1100
+                            ],
                         }
                     )
         require(n > 0, "Empty trace")
@@ -216,9 +226,7 @@ def audit(folder, compare=None):
             ]
 
         equivalent = (
-            plan == other
-            and environment(doc) == environment(second)
-            and statuses(doc) == statuses(second)
+            plan == other and environment(doc) == environment(second) and statuses(doc) == statuses(second)
         )
         result.update(
             ok=equivalent and doc["ok"] and second["ok"],
@@ -280,9 +288,7 @@ def report(folder):
                 "gameTime": step.get("gameTime"),
                 "trace": step.get("trace"),
                 "args": plan["steps"][idx][step["action"]],
-                "summary": json.dumps(step.get("result"), ensure_ascii=False, indent=2)[
-                    :1400
-                ],
+                "summary": json.dumps(step.get("result"), ensure_ascii=False, indent=2)[:1400],
             }
         )
     from .damage import analyze
@@ -302,6 +308,7 @@ def report(folder):
         "sessions": doc["sessions"],
         "checks": doc["checks"],
         "steps": rows,
+        "fights": [s["result"] for s in doc["steps"] if s["action"] == "bot" and "result" in s],
         "counts": counts,
         "timeline": timeline,
         "traces": doc["traces"],
@@ -309,8 +316,6 @@ def report(folder):
     html = Path(__file__).with_name("dungeon.html").read_text("utf8")
     dest = folder / "index.html"
     require(not dest.is_symlink(), "Refusing linked report")
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace(
-        "<", r"\u003c"
-    )
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     dest.write_text(html.replace("/*PAYLOAD*/null", text), encoding="utf8")
     return {"ok": True, "passed": doc["ok"], "report": str(dest.resolve())}

@@ -1,18 +1,22 @@
 """Merge the native MCP catalogs without rewriting tool names or content blocks."""
 
+import json
 from importlib import import_module
 
 from studio_common import mcp
 from studio_common import mcp_transport as transport
+from studio_common.tool_help import argument_error, error_result
 
+from . import guide
 from .workspace import MODULES
 
 
 class Server:
-    def __init__(self, root, name, modules):
+    def __init__(self, root, name, modules, *, include_guide=False):
         self.root = root
         self.routes = {}
         self.tools = []
+        self.schemas = {}
         selected = set(modules)
         if selected & {"bridge", "battle", "entity"}:
             from gamebridge.mcp import Server as BridgeServer
@@ -39,12 +43,16 @@ class Server:
                 for tool in mcp.tools(module):
                     self.register(tool, module)
         self.instructions = "Enabled modules: " + ", ".join(sorted(set(self.routes.values())))
+        if include_guide:
+            self.register(guide.TOOL, "mcstudio")
+            self.instructions += ". Use mcstudio_guide to discover workflows and argument examples."
 
     def register(self, tool, module):
         name = tool["name"]
         if name in self.routes:
             raise ValueError(f"Duplicate tool {name}")
         self.routes[name] = module
+        self.schemas[name] = tool["inputSchema"]
         self.tools.append(tool)
 
     def receive(self, req):
@@ -61,14 +69,26 @@ class Server:
         if not isinstance(args, dict):
             return transport.failure(req["id"], -32602, "Expected an arguments object")
         module = self.routes[name]
-        if module == "block":
-            return self.scenes.dispatch(self.workspace, req)
         if module in ("bridge", "battle", "entity"):
             return self.bridge.receive(req)
+        if error := argument_error(name, self.schemas[name], args):
+            return transport.success(req["id"], error_result(error))
+        if module == "mcstudio":
+            result = guide.lookup(self, **args)
+            return transport.success(
+                req["id"],
+                {
+                    "isError": not result["ok"],
+                    "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
+                    "structuredContent": result,
+                },
+            )
+        if module == "block":
+            return self.scenes.dispatch(self.workspace, req)
         result = mcp.call(self.projects[module], self.root, name, args)
         return transport.success(req["id"], result)
 
 
-def serve(root, name, modules):
-    server = Server(root, name, modules)
+def serve(root, name, modules, *, include_guide=False):
+    server = Server(root, name, modules, include_guide=include_guide)
     transport.serve_stdio(server.receive)

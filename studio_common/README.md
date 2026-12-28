@@ -11,7 +11,9 @@
 | `cli.py`、`mcp.py`、`options.py`、`handoff.py` | CLI、请求格式、MCP 工具描述、跨工具命令分派 |
 | [`mcp_transport.py`](mcp_transport.py) | 统一入口与 VFXStudio、WorldStudio 的 MCP 消息收发、握手、工具列表和错误恢复 |
 | `nbt.py` | VFXStudio 的 Photon 文件和 WorldStudio 的结构检查共用的 Java NBT 编解码 |
-| `dispatch.cjs`、`capture.cjs` | Node.js 引擎调用、可选的浏览器渲染 |
+| [`tool_help.py`](tool_help.py) | 从 MCP 输入定义生成参数提示、示例和字段纠错建议 |
+| [`browser.py`](browser.py) | 查找 Chromium 浏览器，保留各模块的路径配置 |
+| `dispatch.cjs`、`capture.cjs`、`capture.py`、`capture-page.js` | Node.js 引擎、两种 Playwright 驱动和共享的渲染与像素测量逻辑 |
 | `core.js`、`geometry.js`、`view.js`、`ui.js`、`base.css` | 数学、坐标投影、WebGL 和编辑控件 |
 | [`tests/`](tests/) | 跨模块回归、交换格式、浏览器和 Java 消费端测试 |
 

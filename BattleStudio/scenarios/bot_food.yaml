@@ -1,0 +1,23 @@
+name: 低血量撤退与切槽进食
+dimension: minecraft:overworld
+mode: spectator
+steps:
+  - teleport: [0.5, 100, 0.5]
+  - arena: flat
+  - control: {action: mode, mode: survival}
+  - input: {action: hold, key: hotbar.3, ticks: 2}
+  - equip: {type: minecraft:golden_apple, count: 2}
+  - input: {action: hold, key: hotbar.1, ticks: 2}
+  - equip: minecraft:diamond_sword
+  - equip: {type: minecraft:air, hand: off, count: 0}
+  - modify: {id: observer, hp: 6}
+  - wait: 8
+  - spawn: {id: boss, type: minecraft:husk, pos: [0, 0, 7], ai: false}
+  - wait: 4
+  - bot:
+      target: boss
+      style: melee
+      timeout: 200
+      combat: {weapon_slot: 1, aim_error: 0}
+      survival: {retreat_below: 0.35, eat_below: 0.5, food_slot: 3}
+  - assert: {last.foodConsumed: {gt: 0}, last.released: true}

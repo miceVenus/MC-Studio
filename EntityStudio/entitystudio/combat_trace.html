@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动态战斗检查 · EntityStudio</title>
+<style>
+:root{color-scheme:dark;--line:#293548;--bg:#0d141f;--text:#e4eef9;--muted:#91a5bf;--mint:#64e7bd;--gold:#ffd277;--blue:#76c3ff;--pink:#f69cf8;--red:#ff736c}
+*{box-sizing:border-box}
+body{margin:0;background:#090f18;color:var(--text);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+header,footer,.row,nav,label{display:flex;align-items:center;gap:10px}
+header{padding:16px 24px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+header b{font-size:17px;letter-spacing:.1px}
+header small{font-size:11px;letter-spacing:2px;color:var(--mint);font-weight:700}
+#asset{margin-left:auto;overflow-wrap:anywhere}
+code,#time,#asset,.num{font:13px ui-monospace,Consolas,monospace}
+main{max-width:1800px;margin:auto;padding:15px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+section,aside{border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg)}
+section{position:sticky;top:10px;align-self:start}
+#view{height:clamp(390px,calc(100vh - 305px),860px);position:relative;background:radial-gradient(ellipse at 47% 36%,#182637,#0a111c)}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#overlay{touch-action:none;cursor:grab;pointer-events:auto}
+nav{position:absolute;top:14px;right:14px;gap:4px}
+button,select{color:var(--text);background:#152233;border:1px solid #34445b;padding:7px 10px;border-radius:7px;cursor:pointer;font:inherit;max-width:100%}
+button:hover,select:hover{background:#1d3442;border-color:var(--mint)}
+button:disabled{opacity:.43;cursor:default}
+#play{background:var(--mint);color:#09271e;font-weight:bold;min-width:64px}
+#hud{position:absolute;top:16px;left:16px;pointer-events:none}
+#time{font-size:24px;letter-spacing:-1px}
+#current{display:inline-block;margin-top:6px;padding:3px 9px;border-radius:5px;background:#0a121ddd;font-size:13px}
+#tip{position:absolute;bottom:8px;left:14px;pointer-events:none;color:var(--muted);font-size:12px}
+#layers{padding:9px 15px;gap:8px 17px;flex-wrap:wrap;display:flex;background:#121e2c;border-block:1px solid var(--line)}
+label{cursor:pointer;gap:4px;font-size:13px}
+input{accent-color:var(--mint);cursor:pointer}
+#ruler{position:relative;height:46px;margin:8px 17px 0}
+#seek{width:100%;margin:0;position:absolute;bottom:0}
+#bands{height:14px;display:flex;gap:1px;margin:4px 6px;position:absolute;left:0;right:0}
+#bands i{border-radius:2px;flex:1;min-width:0;cursor:pointer}
+footer{flex-wrap:wrap;padding:8px 16px 15px}
+#counter{margin-left:auto;color:var(--muted)}
+aside{padding:17px;align-self:start}
+h2{font-size:14px;font-weight:600;margin:0 0 10px}
+#target{width:100%;font-family:Consolas,monospace}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 8px;font-size:13px;margin:12px 0}
+dd{margin:0;text-align:right;word-break:break-word}
+dt,p,.muted{color:var(--muted)}
+hr{margin:16px 0;border:0;border-bottom:1px solid var(--line)}
+p{font-size:12px;margin:9px 0;overflow-wrap:anywhere}
+#heat{display:grid;gap:3px;width:100%;max-height:240px;overflow:auto}
+#heat button{padding:0;aspect-ratio:1;min-width:9px;min-height:9px;border:0;border-radius:4px}
+#heat button.on{box-shadow:inset 0 0 0 2px white}
+#jumps{display:grid;gap:5px;max-height:170px;overflow:auto}
+#jumps button{text-align:left;font-size:13px}
+#observation{font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
+#evidence{color:var(--gold);font-size:12px}
+@media(max-width:940px){main{grid-template-columns:1fr;padding:8px}section{position:static}#heat{max-width:320px}#asset{margin:0}header{padding:10px}nav{top:auto;bottom:32px}#layers{gap:6px}footer{gap:5px}button{padding:6px}}
+</style>
+<header>
+<svg width="29" height="32" viewBox="0 0 32 34" fill="none" stroke="#64e7bd" stroke-width="1.8"><path d="M16 2 30 10 30 25 16 32 2 25 2 10Z M2 10 16 18 30 10M16 18V32M9 6 23 14V21"/><circle cx="23" cy="21" r="2.5" fill="#64e7bd"/></svg>
+<b>EntityStudio</b><small>COMBAT TRACE</small><span class="muted">动态战斗检查</span><span id="asset"></span>
+</header>
+<main>
+<section>
+<div id="view">
+<canvas id="floor"></canvas><canvas id="model"></canvas><canvas id="overlay"></canvas>
+<div id="hud"><div id="time"></div><div id="current"></div></div>
+<nav><button id="home">全景</button><button id="top">俯视</button><button id="focus">跟随玩家</button></nav>
+<div id="tip">拖动旋转 · 滚轮缩放 · 空格播放 · 方向键逐帧</div>
+</div>
+<div id="layers"></div>
+<div id="ruler"><div id="bands"></div><input id="seek" type="range" min="0" value="0" aria-label="采样帧"></div>
+<footer><button id="play">播放</button><button id="prev" aria-label="上一帧">◀</button><button id="next" aria-label="下一帧">▶</button>
+<select id="speed" aria-label="速度"><option value=".05">0.05×</option><option value=".1" selected>0.1×</option><option value=".25">0.25×</option><option value="1">1×</option></select>
+<button id="issue">下一处差异</button><button id="worst">最大偏移</button><span id="counter" class="num"></span></footer>
+</section>
+<aside>
+<h2>检查对象</h2><select id="target" aria-label="玩家"></select>
+<p id="config"></p>
+<dl id="stats"></dl>
+<hr><h2>当前采样</h2>
+<dl id="checks"></dl><div id="observation"></div><p id="evidence"></p>
+<hr><h2>差异区间</h2><div id="jumps"></div>
+<div id="map"><hr><h2>站位热力图</h2><div id="heat"></div><p>从左至右为 +X，从上至下为 +Z。绿色为同步覆盖，紫色为仅模型接触，红色为仅判定覆盖，橙色为两种偏差均出现。点击切换站位。</p></div>
+<hr><p id="footnote"></p>
+</aside>
+</main>
+<script type="application/json" id="data">/*DATA*/null</script>
+<script>/*SCRIPT*/</script>
+</html>

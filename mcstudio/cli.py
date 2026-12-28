@@ -22,7 +22,9 @@ def inventory():
     }
 
 
-def doctor():
+def doctor(*, check_browser=False):
+    from .diagnostics import environment
+
     configure()
     modules = {key: find_spec(item[1].split(".")[0]) is not None for key, item in MODULES.items()}
     deps = {name: find_spec(name) is not None for name in ("PIL", "yaml", "playwright", "imageio_ffmpeg")}
@@ -36,9 +38,15 @@ def doctor():
             "gradle/wrapper/gradle-wrapper.jar",
         )
     )
+    env = environment(ASSETS, check_browser=check_browser)
     return {
         "version": __version__,
-        "ok": all(modules.values()) and all(deps.values()) and assets and runtime,
+        "ok": all(modules.values())
+        and all(deps.values())
+        and assets
+        and runtime
+        and (not check_browser or env["capture"]["test"]["ok"]),
+        "environment": env,
         "modules": modules,
         "dependencies": deps,
         "examples": assets,
@@ -85,7 +93,13 @@ def main(argv=None):
     parser.add_argument("--root", type=Path, help="Data directory for a native command or MCP")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="List the six modules")
-    sub.add_parser("doctor", help="Check Python dependencies, examples and optional executables")
+    guide = sub.add_parser("guide", help="Discover workflows, tool schemas and examples offline")
+    guide.add_argument("topic", nargs="?", default="")
+    guide.add_argument("--modules", nargs="+", choices=MODULES, default=list(MODULES))
+    diagnostics = sub.add_parser(
+        "doctor", help="Check dependencies, examples, browser drivers and Java tools"
+    )
+    diagnostics.add_argument("--check-browser", action="store_true", help="Also render one offline VFX frame")
     for action, desc in (
         ("init", "Create a new workspace"),
         ("demo", "Run the offline crystal crab example"),
@@ -94,7 +108,13 @@ def main(argv=None):
     server = sub.add_parser("mcp", help="Serve selected tools over MCP stdio")
     server.add_argument("--root", type=Path, default=argparse.SUPPRESS, help="Existing data directory")
     server.add_argument("--name", default="lab", help="GameBridge session name")
-    server.add_argument("--modules", nargs="+", choices=MODULES, default=list(MODULES))
+    server.add_argument("--modules", nargs="+", choices=MODULES)
+    server.add_argument(
+        "--guide",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Include mcstudio_guide (default on unless --modules is specified)",
+    )
     for key, (name, _, _, desc) in MODULES.items():
         sub.add_parser(key, add_help=False, help=f"{name} · {desc}")
     # Do not let argparse consume --help, --version or flags belonging to native commands.
@@ -110,13 +130,22 @@ def main(argv=None):
                 parser.error("mcp requires an explicit --root")
             from .mcp import serve
 
-            return serve(configure(args.root), args.name, args.modules)
+            include = args.modules is None if args.guide is None else args.guide
+            return serve(
+                configure(args.root), args.name, args.modules or list(MODULES), include_guide=include
+            )
         if args.root is not None:
             parser.error("--root applies to native commands and mcp")
         if cmd == "list":
             result = inventory()
+        elif cmd == "guide":
+            from .guide import lookup
+            from .mcp import Server
+
+            configure()
+            result = lookup(Server(Path.cwd(), "lab", args.modules), args.topic)
         elif cmd == "doctor":
-            result = doctor()
+            result = doctor(check_browser=args.check_browser)
         elif cmd == "init":
             result = {"ok": True, "root": str(create(args.folder))}
         else:
