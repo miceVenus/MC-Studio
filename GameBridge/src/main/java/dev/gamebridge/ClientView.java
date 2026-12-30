@@ -23,6 +23,10 @@ final class ClientView {
     private final GameBridge bridge;
     final Instruments instrument;
     final FrameBench bench;
+    final TakeLens lens;
+    boolean recordingFrame(){
+        return drawing && (!captures.isEmpty() || (bridge.lab!=null && !bridge.lab.trace.captureEvents.isEmpty()));
+    }
     private record Arrival(String key, JsonObject receipt, long expires, long first) {}
     private final Queue<Arrival> arrivals=new ArrayDeque<>();
     private final Set<Object> handled=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -132,7 +136,7 @@ final class ClientView {
             }
             observedThisFrame.add(obj("event",row.get("event"),"plugin",plugin,"seq",row.get("seq"),
                     "entityUUID",row.get("entityUUID"),"cast",row.get("cast"),"clip",row.get("clip"),
-                    "cueId",row.get("cueId"),"instanceId",row.get("instanceId")));
+                    "cueId",row.get("cueId"),"instanceId",row.get("instanceId"),"skillTick",row.get("skillTick")));
         }
         evidence.addLast(row);
         if (evidence.size()>2048) evidence.removeFirst();
@@ -172,6 +176,7 @@ final class ClientView {
         this.bridge=bridge;
         bench=new FrameBench(bridge,this);
         instrument=new Instruments(this,bridge);
+        lens=new TakeLens(bridge,this);
         var bus=NeoForge.EVENT_BUS;
         bus.addListener(this::tick);
         bus.addListener(this::frame);
@@ -232,6 +237,7 @@ final class ClientView {
     }
     private void prepare(RenderFrameEvent.Pre event) {
         bench.pre();
+        lens.begin();
         drawing=true;
         Minecraft mc=Minecraft.getInstance();
         fraction=mc.level==null || mc.level.tickRateManager().isFrozen()?0:event.getPartialTick().getGameTimeDeltaPartialTick(false);
@@ -380,11 +386,14 @@ final class ClientView {
                     "camera",obj("space","world","position",vec(camera.getPosition()),"yaw",camera.getYRot(),
                                  "pitch",camera.getXRot(),"fov",mc.options.fov().get()),
                     "matches",observedThisFrame.deepCopy(),"file",file,"clientNs",Long.toString(System.nanoTime()));
+            lens.attach(result,frames);
+            long captureStart=System.nanoTime();
             try (var pixels=Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                 pixels.writeToFile(bridge.io.resolve("shots").resolve(file));
                 result.addProperty("width",pixels.getWidth());
                 result.addProperty("height",pixels.getHeight());
             }
+            result.addProperty("captureMs",(System.nanoTime()-captureStart)/1e6);
             if (autoScope.equals(bridge.lab.trace.scope)) bridge.observed("gamebridge",result);
         } catch(Exception ex) {
             bridge.observed("gamebridge",obj("event","client.capture_failed","bridgeFrame",frames,
@@ -431,13 +440,16 @@ final class ClientView {
                     "dimension",mc.level.dimension().location().toString(),"dayTime",mc.level.getDayTime(),
                     "rain",mc.level.isRaining(),"thunder",mc.level.isThundering(),
                     "monotonicNs",Long.toString(System.nanoTime()),"context",shot.context);
+            lens.attach(result,frames);
             var states=new JsonObject();
             for (var entry:shot.subjects.entrySet()) {
                 var e=mc.level.getEntity(entry.getValue());
                 if (e!=null) {
                     var visual=obj("pos",relative(e.position()),"box",box(e.getBoundingBox()),"uuid",e.getStringUUID());
+                    if(lens.drawn(e.getId())!=null)visual.add("draw",lens.drawn(e.getId()));
                     var fn=bridge.plugins.get(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getNamespace());
-                    if (fn!=null) visual.add("visual",fn.apply(e,obj("action","visual")));
+                    if (fn!=null) visual.add("visual",fn.apply(e,
+                        bridge.lab!=null && bridge.lab.take!=null ? obj("action","visual","bridgeFrame",frames) : obj("action","visual")));
                     states.add(entry.getKey(),visual);
                 }
             }
@@ -465,12 +477,14 @@ final class ClientView {
             if (shot.name!=null) {
                 Path file=bridge.io.resolve("shots").resolve(shot.name+".png");
                 check(!Files.exists(file),"Frame already exists, use a new name");
+                long captureStart=System.nanoTime();
                 try (var pixels=Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                     pixels.writeToFile(file);
                     result.addProperty("width",pixels.getWidth());
                     result.addProperty("height",pixels.getHeight());
                 }
                 result.addProperty("file",file.toAbsolutePath().toString());
+                result.addProperty("captureMs",(System.nanoTime()-captureStart)/1e6);
             }
             captures.remove();
             bridge.reply(shot.key,result);

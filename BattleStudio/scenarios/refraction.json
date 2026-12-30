@@ -1,0 +1,58 @@
+{
+  "format": "battlestudio/1",
+  "id": "refraction",
+  "title": "折光 · 五轮弹幕与激光对照",
+  "barrage": {
+    "skill": "lab:refraction",
+    "instance": {"actor": "emitter", "cast": "cast_01", "dimension": "minecraft:overworld", "startGameTime": 1000},
+    "seed": 771,
+    "events": {
+      "cast": 0, "lock": 13,
+      "row0": 16, "row1": 29, "row2": 42, "row3": 55, "row4": 68,
+      "focus": 74, "build": 85, "fire": 96,
+      "reset": {"event": "fire", "offset": 13},
+      "end": {"event": "fire", "offset": 23},
+      "fadeEnd": {"event": "end", "offset": 8},
+      "transition": 138, "pearl_open": {"event": "transition", "offset": 12}
+    },
+    "boss": {
+      "feet": [0.5, 100, 0.5], "yaw": 0, "forward": 3.14, "up": 3.52,
+      "minAim": 8, "minRun": 6.5, "aimHeight": 1.02, "slopeRange": [-0.38, 0.34]
+    },
+    "player": {"feet": [0.5, 100, 20.5], "width": 0.6, "height": 1.8},
+    "range": 65, "laserInflation": 0.84, "shardInflation": 0.30, "debounce": 11,
+    "visual": {"outer": 1.14, "core": 0.25, "decor": 1.7, "tolerance": 0.05, "minimumWarning": 22},
+    "emission": {
+      "kind": "fan", "speed": 1.38, "arc": 108, "decay": 0.52,
+      "edgeLift": 0.017, "wave": 0.104, "waveDecay": 0.235, "wallMode": "locked",
+      "rows": [
+        {"at": "row0", "count": 11}, {"at": "row1", "count": 11},
+        {"at": "row2", "count": 9}, {"at": "row3", "count": 9}, {"at": "row4", "count": 7}
+      ]
+    },
+    "budgets": {"depth": 3, "lifetime": 96, "total": 512, "perTick": 256, "steps": 100000},
+    "dodge": {"speed": 0.2, "distance": 4, "starts": [83, 86, 88, 89, 90, 91, 92, 94, 96]},
+    "sampleTicks": [0, 13, 16, 29, 42, 55, 68, 74, 85, 95, 96, 108, 109, 118, 119, 126, 127, 138, 149, 150, 151]
+  },
+  "cases": [
+    {"id": "T1", "title": "持续站在轴线上", "ticks": 152, "expectedDamageCount": 2,
+     "expect": [{"path": "laser.attemptCount", "eq": 2}, {"path": "pool.launched", "eq": 47}]},
+    {"id": "T2", "title": "锁定后横移四格并保持", "ticks": 152, "expectedDamageCount": 0,
+     "moves": [{"at": "lock", "offset": 0}, {"at": {"event": "lock", "offset": 20}, "offset": 4}],
+     "expect": [{"path": "laser.attemptCount", "eq": 0}, {"path": "laser.displacement", "eq": 4}]},
+    {"id": "T3", "title": "预先设置完整掩体", "ticks": 152, "expectedDamageCount": 0,
+     "walls": [{"id": "stone", "box": [-1, 100, 10, 2, 104, 11], "start": 0}],
+     "expect": [{"path": "laser.attemptCount", "eq": 0}, {"path": "laser.blockedTicks", "eq": 23}]},
+    {"id": "T4", "title": "预警中途放置三宽四高石墙", "ticks": 152, "expectedDamageCount": 0,
+     "walls": [{"id": "stone", "box": [-1, 100, 10, 2, 104, 11], "start": "build"}],
+     "expect": [{"path": "laser.attemptCount", "eq": 0}, {"path": "laser.firstWallTick", "eq": "$events.build"}]},
+    {"id": "T5", "title": "首次结算后离开，分别在重置前后返回", "ticks": 152, "requireFirstHit": true,
+     "variants": {
+       "before": [{"at": "fire", "offset": 0}, {"at": {"event": "fire", "offset": 4}, "offset": 2},
+                  {"at": {"event": "reset", "offset": -5}, "offset": 2}, {"at": {"event": "reset", "offset": -1}, "offset": 0}],
+       "after": [{"at": "fire", "offset": 0}, {"at": {"event": "fire", "offset": 4}, "offset": 2},
+                 {"at": {"event": "reset", "offset": 1}, "offset": 2}, {"at": {"event": "reset", "offset": 5}, "offset": 0}]
+     },
+     "expect": [{"path": "laser.attemptCount", "eq": 2}, {"path": "laser.repeatAttempts", "eq": 0}]}
+  ]
+}

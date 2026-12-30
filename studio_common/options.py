@@ -68,6 +68,12 @@ def options(studio, action):
                 },
             )
     if fx:
+        if action in ("beam", "beam_preview"):
+            args.update(ticks=items(number(0, 20000, NUM), 1, 128))
+        if action == "beam":
+            args.update(describe=BOOL, detail=BOOL)
+        if action == "beam_preview":
+            args.update(verify=BOOL)
         if action == "player":
             args.update(
                 package=STR,
@@ -121,6 +127,11 @@ def options(studio, action):
     else:
         if action == "inspect":
             args.update(pos=items(INT, 2, 2), y=INT)
+        if action == "arena":
+            args.update(
+                case={**STR, "description": "flat (default), a terrain variant or wall, slit, dynamic with cover"},
+                layout={**BOOL, "description": "Export an offline BlockStudio layout. Never writes to a game."},
+            )
         if action == "window":
             args["bounds"] = items(INT, 4, 4)
             args["y_range"] = items(INT, 2, 2)

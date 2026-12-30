@@ -1,0 +1,89 @@
+{
+  "format": "mcstudio.combat/1",
+  "id": "demo:tidal_crush",
+  "owner": "demo",
+  "seed": 17,
+  "instance": {
+    "actor": "synthetic-crab",
+    "cast": 7,
+    "dimension": "minecraft:overworld",
+    "startGameTime": 1000
+  },
+  "events": {
+    "begin": 0,
+    "warning": 16,
+    "impact": 24,
+    "recover": {"event": "impact", "offset": 1},
+    "end": 40
+  },
+  "camera": {
+    "eye": [
+      -3.5,
+      1.62,
+      8.5
+    ],
+    "target": [
+      -1,
+      1.7,
+      3.8
+    ],
+    "fov": 72
+  },
+  "trace": {
+    "source": "EntityStudio/entities/crystal_crab.json",
+    "hit": "impact",
+    "duration": "end",
+    "plan": {
+      "animation": "tidal_crush",
+      "movement": [
+        {
+          "tick": 20,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "tick": 24,
+          "position": [
+            0,
+            0,
+            3
+          ],
+          "yaw": 60
+        }
+      ],
+      "attack": {
+        "bones": [
+          "claw_right",
+          "pincer_right"
+        ],
+        "volume": "dive",
+        "sockets": [
+          "right_palm"
+        ],
+        "policy": "swept"
+      },
+      "sampling": {
+        "substeps": 4
+      },
+      "players": [
+        {
+          "id": "front",
+          "position": [
+            -3.5,
+            0,
+            4.45
+          ]
+        }
+      ]
+    }
+  },
+  "tracks": [
+    {"id": "crush", "lane": "entity", "start": "begin", "end": "end", "data": {"clip": "tidal_crush"}},
+    {"id": "warning", "lane": "vfx", "start": "warning", "end": "impact", "data": {"guides": [{"from": "right_palm", "to": "right_claw_tip", "color": "#42dbe2", "width": 6}]}},
+    {"id": "damage", "lane": "battle", "start": "impact", "end": "recover", "data": {"volume": "dive"}}
+  ]
+}

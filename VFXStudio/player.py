@@ -11,6 +11,8 @@ from studio_common.options import check_options
 from studio_common.project import StudioError, fresh, read, revision, save, sha, staged_directory
 
 from . import Project
+from .beam import FORMAT as BEAM_FORMAT
+from .beam import Beam
 
 ROOT = Path(__file__).resolve().parent
 RESERVED = java_names.RESERVED
@@ -44,8 +46,12 @@ def _inputs(source):
     doc = read(path) if path else source
     if not isinstance(doc, dict):
         raise StudioError("Expected a vfx/1 scene or a clip catalog", "source")
-    if doc.get("format") == "vfx/1":
+    if doc.get("format") in ("vfx/1", BEAM_FORMAT):
         return [{"key": "default", "source": doc}], None
+    if doc.get("format") == "mcstudio.schedule/1":
+        from .beam_combat import compiled_sources
+
+        return compiled_sources(doc), None
     if doc.get("format") == "vfx-player-pack/1":
         if doc.keys() - {"format", "clips", "default"} or not isinstance(doc.get("clips"), list):
             raise StudioError("Expected a clips array and optional default key", "clips")
@@ -71,9 +77,11 @@ def _inputs(source):
                 raise StudioError("Use an inline scene or a path relative to the manifest", field + ".source")
             entries.append({**row, "source": src})
         return entries, doc.get("default")
-    if all(isinstance(scene, dict) and scene.get("format") == "vfx/1" for scene in doc.values()):
+    if all(
+        isinstance(scene, dict) and scene.get("format") in ("vfx/1", BEAM_FORMAT) for scene in doc.values()
+    ):
         return [{"key": key, "source": scene} for key, scene in doc.items()], None
-    raise StudioError("Expected vfx/1, a key-to-scene catalog or vfx-player-pack/1", "format")
+    raise StudioError("Expected vfx/1, vfx-beam/1, a key-to-scene catalog or vfx-player-pack/1", "format")
 
 
 def build(
@@ -112,6 +120,10 @@ def _bake(row, root, options, assets):
     check_options("vfx", "player", options)
     source = row["source"]
     scene = source if isinstance(source, Project) else Project(source)
+    beam = None
+    if scene.doc.get("format") == BEAM_FORMAT:
+        beam = Beam(scene.doc)
+        scene = Project(beam.markers())
     scene.validate()
     identifier = scene.doc["id"]
     ns, path = identifier.split(":")
@@ -126,6 +138,22 @@ def _bake(row, root, options, assets):
     if any(asset.startswith(p + "/") or p.startswith(asset + "/") for p in assets):
         raise StudioError(f"Resource path conflicts with another clip: {identifier}", "id")
     assets[asset] = row["key"]
+    extra = {}
+    if beam:
+        resource = asset.removesuffix(".vfxclip") + ".vfxbeam"
+        if any(resource.startswith(p + "/") or p.startswith(resource + "/") for p in assets):
+            raise StudioError(f"Resource path conflicts with another clip: {identifier}", "id")
+        assets[resource] = row["key"]
+        binary = beam.encode()
+        fresh(root / ("src/main/resources" + resource), binary)
+        extra["beam"] = dict(
+            asset=resource,
+            sha256=sha(binary),
+            bytes=len(binary),
+            component=beam.doc["component"],
+            sockets=beam.inputs,
+            events=beam.events,
+        )
     duration = int(scene.doc["duration"])
     sync = options.get("sync_track")
     cue = duration
@@ -143,7 +171,8 @@ def _bake(row, root, options, assets):
         "key": row["key"],
         "id": identifier,
         "asset": asset,
-        "revision": scene.revision,
+        "revision": beam.revision if beam else scene.revision,
+        **extra,
         "sha256": baked["sha256"],
         "substeps": baked["substeps"],
         "frames": baked["frames"],
@@ -200,6 +229,8 @@ def _export(rows, out, package, default, entitystudio, options):
         first = next(c for c in clips if c["key"] == default)
         timing = first["timing"]
         files = {"src/main/resources" + c["asset"]: c["sha256"] for c in clips}
+        beams = [c for c in clips if "beam" in c]
+        files.update({"src/main/resources" + c["beam"]["asset"]: c["beam"]["sha256"] for c in beams})
 
         def write(name, text):
             data = text.encode("utf8")
@@ -217,6 +248,7 @@ def _export(rows, out, package, default, entitystudio, options):
                 .replace("__ASSET__", first["asset"])
                 .replace("__DEFAULT__", default)
                 .replace("__ENTRIES__", entries)
+                .replace("__BEAMS__", ", ".join(f'"{c["id"]}"' for c in beams))
             )
             write("src/main/java/" + package.replace(".", "/") + "/" + name, text)
 

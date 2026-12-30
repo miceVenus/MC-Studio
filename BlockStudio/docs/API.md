@@ -134,6 +134,10 @@ CLI 提供 `journey`、`journey-run`、`journey-check`。MCP 提供 `audit_journ
 
 需要按键约束、失败截图和改版回归时，使用 [关卡实走验收](playtest.md) 和 `guide --topic manual.playtest`。Python 提供 `playtest`、`playtest_suite`、`check_playtest` 和 `compare_playtests`。CLI 使用相应的连字符命令 `playtest`、`playtest-suite`、`playtest-check` 和 `playtest-compare`。MCP 可在工作区内离线调用 `check_playtest` 与 `compare_playtests`。
 
+## 掩体试验场
+
+用 `guide --topic arena` 查案例参数，`guide --topic manual.arena` 查[放置与回读协议](arena.md)。`arena sample / export / verify / compare / timing` 分别对应 Python 和 MCP 的 `sample_arena`、`export_arena`、`verify_arena`、`compare_arena`、`check_arena_timing`。五项操作均在离线环境执行。Python 还可用 `Arena(source)` 复用已编译样件。
+
 ## WEB 结构交换
 
 参见 [WEB 交换手册](web.md)。`web validate` 和 `web export` 共用资源配置。`web verify` 可离线核验全套依赖，`web project` 与 `web sample` 支持精确查询。`web placement`、Python `read_placement` 和 MCP `placement_marker` 可直接读取 WorldStudio 的规划或回执。`web grid` 和 `web site` 不修改结构或地形。对接 WorldStudio 时为 `web validate / export / verify` 加 `--worldstudio`，或通过 Python 的 `worldstudio=True` 启用接收端检查。

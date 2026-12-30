@@ -1,0 +1,9 @@
+{
+  "format": "vfx-player-pack/1",
+  "default": "prism",
+  "clips": [
+    {"key": "prism", "source": "helix.json"},
+    {"key": "soul", "source": "soul.json"},
+    {"key": "tether", "source": "tether.json"}
+  ]
+}

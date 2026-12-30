@@ -38,7 +38,8 @@ def tools(studio):
             required.extend(["image", "pixel"])
         if action not in ("init", "guide", "write", "photon_create"):
             args["source"] = PATH
-            required.append("source")
+            if action != "beam":
+                required.append("source")
         if action == "write":
             args["document"] = OBJECT
             required.append("document")

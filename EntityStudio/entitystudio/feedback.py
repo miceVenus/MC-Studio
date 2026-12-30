@@ -46,7 +46,7 @@ def _browser(playwright):
 
 
 @contextmanager
-def scenes(*sources):
+def scenes(*sources, performance=None):
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as ex:
@@ -59,7 +59,7 @@ def scenes(*sources):
                 key = revision(data)
                 if key in pages:
                     continue
-                path = Path(export(data, Path(work) / str(i))["preview"])
+                path = Path(export(data, Path(work) / str(i), performance=performance)["preview"])
                 page = browser.new_page(
                     viewport={"width": 1024, "height": 768}, reduced_motion="reduce", offline=True
                 )
@@ -192,7 +192,12 @@ def pick(path, x, y):
             continue
         info.update(index=index, **{k: frame[k] for k in ("id", "clip", "tick", "stage", "view", "revision")})
         if code:
-            info.update(hit=True, **meta["faces"][frame["revision"]][code])
+            if "faceTable" in meta:
+                from .surface import lookup
+
+                info.update(hit=True, **lookup(path, meta, code, x, y))
+            else:
+                info.update(hit=True, **meta["faces"][frame["revision"]][code])
         return info
     return info
 

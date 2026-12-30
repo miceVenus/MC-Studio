@@ -23,6 +23,18 @@ mcstudio world preview work/review.json -o work/review.html
 
 `studio-grid/1` 保存列采样。`review` 允许调整相机、环境色和视图，保留原始网格。`survey --count 50` 可批量运行参考生成器。已有真实的 `web-grid-source/1` 与配套网格时，用 `source` 核对维度、种子和摘要。
 
+## 固定战斗试验场
+
+从 [场地源文件](../examples/arena.json) 可以重建平地、半砖、台阶和高差场景。`arena` 生成世界坐标、四档相机、地表列与碰撞预测。传入冻结的区块回读后，可以定位首个改变射线的方块列。
+
+```sh
+mcstudio world arena examples/arena.json -o work/range-flat
+mcstudio world arena examples/arena.json --case steps -o work/range-steps
+python -m WorldStudio.arena_lab examples/arena.json -o work/range-regression
+```
+
+这三条命令可独立离线运行。`world_arena` 提供同一 MCP 入口。可选 `--layout` 导出 GameBridge 布局，`--cover` 导入 BlockStudio 掩体。`--readback` 和 `--baseline` 分别指定当前场地与平地对照的回读索引。使用方法、证据范围和联调流程见[试验场说明](ARENA.md)。
+
 ## 大型箱庭
 
 `world-tiles/2` 使用全局 16 位调色板，在原始世界坐标上按 16 × 16 列独立压缩。导入时逐块校验一次，后续查询、裁剪和局部编辑只解压命中的区块。已有 `world-tiles/1` 工程仍可用 `window` 和 `diff` 读取。

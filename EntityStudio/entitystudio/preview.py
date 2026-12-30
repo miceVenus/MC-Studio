@@ -11,7 +11,7 @@ from .pose import bounds
 from .timeline import schedule
 
 
-def export(data, out=None, *, motion=None, camera="entity", fixed=None):
+def export(data, out=None, *, motion=None, camera="entity", fixed=None, performance=None):
     from .motion import BLEND, bake
     from .schema import keys, number, require, vec
 
@@ -22,7 +22,7 @@ def export(data, out=None, *, motion=None, camera="entity", fixed=None):
         for k in ("yaw", "pitch", "zoom", "dist"):
             number(fixed[k], -100 if k in ("yaw", "pitch") else 0.0000001, 1e7, k)
         camera = "fixed"
-    info, rig, files = compile_one(data)
+    info, rig, files = compile_one(data, performance=performance)
     key = info["texture"]
     folder = Path(out or home() / "out" / key).resolve()
     dims = []

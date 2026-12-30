@@ -141,6 +141,7 @@ final class Trace {
         });
     }
     void clear() {
+        if(lab.take!=null)lab.take.close();
         DamageProbe.end();
         scope=null;
         captureEvents=Set.of();

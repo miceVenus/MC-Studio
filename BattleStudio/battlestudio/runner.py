@@ -522,7 +522,21 @@ def execute(
 ):
     from .report import report
 
+    if Path(path).name == "manifest.json" and Path(path).parent.name == "replay":
+        from .barrage_run import is_run, replay_run
+
+        root = Path(path).resolve().parents[1]
+        if is_run(root):
+            return replay_run(root, output or root.parent)
     suite = spec.expand(path)
+    if "barrage" in suite:
+        from .barrage_run import inputs, regress
+
+        spec.require(
+            not record and not keep and repeat == 1,
+            "Offline barrage runs do not accept record, keep or repeat",
+        )
+        return regress(inputs(suite, only=only), output or Path(path).resolve().parents[1] / "out")
     cases = [c for c in suite["cases"] if not only or c["id"] in only]
     known = {c["id"] for c in cases}
     spec.require(

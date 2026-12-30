@@ -84,6 +84,18 @@ public final class WorldProbe {
         result.addProperty("gameTime",w.getGameTime());
         switch(args.get("action").getAsString()){
             case "meta" -> {return result;}
+            case "arena" -> {
+                if (!server.tickRateManager().isFrozen())
+                    throw new IllegalStateException("Freeze the experiment before sampling the arena");
+                var sample = new ArenaRays(w.getMinBuildHeight(),w.getHeight(),pos -> {
+                    var loaded = src.getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+                    return loaded == null ? null : loaded.getBlockState(pos);
+                });
+                result.addProperty("dayTime",Math.floorMod(w.getDayTime(),24000L));
+                result.addProperty("weather",w.isThundering() ? "thunder" : w.isRaining() ? "rain" : "clear");
+                result.add("rays",sample.sample(args.getAsJsonObject("rays")));
+                return result;
+            }
             case "chunk" -> {}
             default -> throw new IllegalArgumentException("Unknown readback action");
         }

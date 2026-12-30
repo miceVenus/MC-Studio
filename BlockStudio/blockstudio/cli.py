@@ -331,8 +331,10 @@ def parser():
     route_commands(
         sub("routes", "Measure walking detours, enforce budgets and compare before/after paths"), _profile
     )
+    from .arena_cli import commands as arena_commands
     from .audit_cli import commands as audit_commands
 
+    arena_commands(sub("arena", "Build and verify reusable cover fixtures. See manual.arena"))
     audit_commands(sub, _profile)
     from .journey_cli import commands as journey_commands
     from .playtest_cli import commands as playtest_commands
@@ -422,6 +424,10 @@ def run(args, *, stdin=None):
         from .interface import request
 
         return request(loads(stdin.read()) if args.file == "-" else load(args.file))
+    if cmd == "arena":
+        from .arena_cli import command
+
+        return command(args, stdin=stdin)
     if cmd in ("integrity", "states", "structure"):
         from .audit_cli import command
 

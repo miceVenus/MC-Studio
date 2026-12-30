@@ -1,5 +1,6 @@
 package studio.embed;
 
+import java.io.*;
 import java.util.*;
 import java.util.function.*;
 import net.minecraft.client.Minecraft;
@@ -13,6 +14,10 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class VfxPlayer implements AutoCloseable {
     public static final int SYNC_TICK=__CUE__, DEFAULT_EVENT_TICKS=__TICKS__;
     public static final String ASSET="__ASSET__";
+    private static final Set<String> BEAMS=Set.of(__BEAMS__);
+    /** Counts submitted vertices. Screen visibility requires a separate camera observation. */
+    public record BeamDraw(Object key, Object cast, String id, double tick, Vec3 origin, Vec3 endpoint,
+                           int vertices, int warningVertices, boolean clippedByBudget) {}
     public record Pose(Vec3 position,Vec3 right,Vec3 up,Vec3 forward) {
         public static Pose at(Vec3 p){return new Pose(p,new Vec3(1,0,0),new Vec3(0,1,0),new Vec3(0,0,1));}
     }
@@ -23,14 +28,15 @@ public final class VfxPlayer implements AutoCloseable {
     }
     private static final class Instance {
         final VfxClip clip;
+        final HelixBeam beam;
         final Object group;
         final long start;
         final EventClock clock;
         Follow owner;
         Map<String,Pose> poses=new HashMap<>();
         double last=-1;
-        Instance(VfxClip clip,Object group,Follow owner,long start,EventClock clock){
-            this.clip=clip;
+        Instance(VfxClip clip,HelixBeam beam,Object group,Follow owner,long start,EventClock clock){
+            this.clip=clip;this.beam=beam;
             this.group=Objects.requireNonNull(group);this.owner=Objects.requireNonNull(owner);
             this.start=start;this.clock=clock;
         }
@@ -38,7 +44,7 @@ public final class VfxPlayer implements AutoCloseable {
             if(owner==null)return true;
             var sample=owner.sample(partial);
             if(sample==null)return false;
-            for(var name:clip.bindings){
+            for(var name:beam==null?clip.bindings:beam.bindings){
                 var pose=sample.apply(name);
                 if(pose==null)return false;
                 poses.put(name,pose);
@@ -50,6 +56,8 @@ public final class VfxPlayer implements AutoCloseable {
     /** Legacy access to the selected default. Other clips are loaded on demand. */
     public final VfxClip clip;
     private final VfxCatalog catalog=new VfxCatalog();
+    private final Map<String,HelixBeam> beams=new HashMap<>();
+    private Consumer<BeamDraw> beamDraw=ignored->{};
     private final VfxCatalog.Entry selected;
     private final Map<Object,Instance> active=new LinkedHashMap<>();
     private final Map<Object,Warning> alerts=new LinkedHashMap<>();
@@ -68,7 +76,7 @@ public final class VfxPlayer implements AutoCloseable {
     public VfxPlayer(LongSupplier clock,String name){
         this.clock=Objects.requireNonNull(clock);
         selected=VfxCatalog.entry(name);
-        clip=catalog.load(name);
+        clip=clip(name);
         NeoForge.EVENT_BUS.addListener(renderer);
         NeoForge.EVENT_BUS.addListener(logout);
     }
@@ -87,8 +95,22 @@ public final class VfxPlayer implements AutoCloseable {
         var instance=active.get(key);return instance==null?null:instance.poses.get(binding);
     }
     public void onMarker(BiConsumer<Object,VfxClip.Marker> consumer){onMarker=Objects.requireNonNull(consumer);}
-    public VfxClip clip(String name){return catalog.load(name);}
-    public void preloadAll(){catalog.preloadAll();}
+    public void onBeamDraw(Consumer<BeamDraw> consumer){beamDraw=Objects.requireNonNull(consumer);}
+    public VfxClip clip(String name){
+        var value=catalog.load(name);
+        if(BEAMS.contains(value.id))beams.computeIfAbsent(value.id,id->{
+            String path=VfxCatalog.entry(id).asset().replaceFirst("\\.vfxclip$",".vfxbeam");
+            try{
+                var stream=VfxPlayer.class.getResourceAsStream(path);
+                if(stream==null)throw new FileNotFoundException(path);
+                var beam=HelixBeam.load(stream,id);
+                if(beam.stop!=value.duration)throw new IOException("Mismatched beam and cue durations");
+                return beam;
+            }catch(IOException ex){throw new UncheckedIOException("Cannot load "+path,ex);}
+        });
+        return value;
+    }
+    public void preloadAll(){for(var e:VfxCatalog.ENTRIES)clip(e.key());}
     public EventClock timing(int ticks){return selected.timing(ticks);}
     public EventClock timing(String name,int ticks){return VfxCatalog.entry(name).timing(ticks);}
     public EventClock timing(String name){return VfxCatalog.entry(name).timing();}
@@ -97,6 +119,8 @@ public final class VfxPlayer implements AutoCloseable {
         return play(selected.key(),key,cast,source,start,timeline);
     }
     public boolean play(String name,Object key,Vec3 point,long start){
+        if(BEAMS.contains(VfxCatalog.entry(name).id()))
+            throw new IllegalArgumentException("A beam needs a Follow supplying both world endpoints");
         return play(name,key,key,fixed(point),start);
     }
     public boolean play(String name,Object key,Object cast,Follow source,long start){
@@ -108,7 +132,8 @@ public final class VfxPlayer implements AutoCloseable {
         var entry=VfxCatalog.entry(name);
         if(timeline.sourceLength()!=entry.duration())throw new IllegalArgumentException("Wrong clip length for "+name);
         if(gameTime()-start>timeline.end())return false;
-        var item=new Instance(catalog.load(name),cast,source,start,timeline);
+        var value=clip(name);
+        var item=new Instance(value,beams.get(value.id),cast,source,start,timeline);
         if(!item.update(0))return false;
         active.put(Objects.requireNonNull(key),item);return true;
     }
@@ -158,6 +183,8 @@ public final class VfxPlayer implements AutoCloseable {
             });
         }
         var mesh=new ClipMesh(out,e.getPoseStack(),e.getCamera());
+        var draws=new ArrayList<BeamDraw>();
+        int beamVertices=0;
         var signals=new ArrayList<Map.Entry<Object,VfxClip.Marker>>();
         for(var it=active.entrySet().iterator();it.hasNext();){
             var entry=it.next();
@@ -169,17 +196,42 @@ public final class VfxPlayer implements AutoCloseable {
             if(t>effect.last)effect.clip.crossed(effect.last,t,m->signals.add(Map.entry(entry.getKey(),m)));
             effect.last=t;
             if(age>=effect.clock.end()){it.remove();continue;}
-            if(mesh.count()>=250000)continue;
+            if(effect.beam!=null){
+                var beam=effect.beam;
+                var camera=new HelixBeam.Point(eye.x,eye.y,eye.z);
+                int available=250000-beamVertices-mesh.count();
+                int[] counts=new int[3];
+                Telegraph.Vertex v=(x,y,z,color)->out.addVertex(mat,(float)(x-eye.x),
+                        (float)(y-eye.y),(float)(z-eye.z)).setColor(color);
+                beam.sample(t,name->{
+                    var p=effect.poses.get(name).position();
+                    return new HelixBeam.Point(p.x,p.y,p.z);
+                },(layer,a,b,width,color)->{
+                    if(counts[0]+HelixBeam.TUBE_VERTICES>available){counts[2]++;return;}
+                    HelixBeam.tube(a,b,width,HelixBeam.cameraColor(camera,layer,a,b,width,color),v);
+                    counts[0]+=HelixBeam.TUBE_VERTICES;
+                    if(layer==HelixBeam.Layer.WARNING)counts[1]+=HelixBeam.TUBE_VERTICES;
+                });
+                beamVertices+=counts[0];
+                lastWarningVertices+=counts[1];
+                draws.add(new BeamDraw(entry.getKey(),effect.group,effect.clip.id,t,
+                        effect.poses.get(beam.bindings.get(0)).position(),
+                        effect.poses.get(beam.bindings.get(1)).position(),counts[0],counts[1],counts[2]>0));
+                continue;
+            }
+            int budget=250000-beamVertices;
+            if(mesh.count()>=budget)continue;
             effect.clip.draw(t,new VfxClip.Sink(){
                 Pose current;
                 public void emit(VfxClip.Track track,VfxClip.Mode mode,VfxClip.Op op,float[] data){
                     Pose next=effect.poses.get(track.binding());
-                    if(next!=current){current=next;mesh.bind(current,250000-mesh.count());}
+                    if(next!=current){current=next;mesh.bind(current,budget-mesh.count());}
                     mesh.emit(track,mode,op,data);
                 }
             });
         }
         buffers.endBatch(type);
+        draws.forEach(beamDraw);
         for(var sig:signals)onMarker.accept(sig.getKey(),sig.getValue());
     }
     public void close(){

@@ -1,0 +1,12 @@
+{
+  "format": "entitystudio.distance/1",
+  "clips": {"idle": "all", "walk": "all", "prism": "all", "stunned": "all"},
+  "eyeHeight": 1.62,
+  "azimuth": 0,
+  "size": "960x540",
+  "fov": 70,
+  "lighting": "day",
+  "seed": 27,
+  "lod": "full",
+  "patch": 4
+}

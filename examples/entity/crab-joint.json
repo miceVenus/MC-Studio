@@ -1,0 +1,6 @@
+{
+  "format": "entitystudio.joint/1",
+  "segments": [{"clip": "slam"}],
+  "events": {"lock": 4, "strike": 16, "recover": 23},
+  "windows": {"warning": ["lock", "strike"], "active": ["strike", "recover"]}
+}

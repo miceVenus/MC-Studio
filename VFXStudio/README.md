@@ -21,9 +21,67 @@ python -m VFXStudio player work/king-v2.json --package example.boss.fx --sync-tr
 - `bake` 单独导出 `.vfxclip`，用 [VfxClip.java](embed/VfxClip.java) 解码。`frame` 查询单刻，`markers` 查询指定时间段内的事件。
 - 已配置 [浏览器依赖](../CONTRIBUTING.md) 时，可执行 `python -m VFXStudio storyboard work/king.json --ticks 10 25 40 45 55 68 -o work/shots.png`。
 
+## 折光与动态光束
+
+[折光小样](../examples/vfx/helix.json) 只需两个模拟汇聚挂点和一对世界坐标。目标在第 85 tick 跳到墙前。另有[紫黑变速射线](../examples/vfx/soul.json)和[移动挂点之间的曲线](../examples/vfx/tether.json)。这些样例都可以离线运行。
+
+```sh
+python -m VFXStudio beam --describe
+python -m mcstudio vfx beam examples/vfx/helix.json --ticks 84 85 95 96 109 118 119 126 127 --detail -o work/lines.json
+python -m mcstudio vfx beam_preview examples/vfx/helix.json --ticks 84 85 95 96 109 118 119 126 127 --verify -o work/prism-frames
+python -m mcstudio vfx player examples/vfx/catalog.json --package example.boss.fx -o work/beam-kit
+```
+
+`beam_preview` 生成逐帧 PNG、几何 JSON、`overview.png`、`index.json` 和一个可嵌入的 `player/`。启用 `--verify` 需要 JDK 21，可设置 `JDK21_HOME`。工具编译导出的 Java 采样器，逐段比较坐标、宽度、图层和颜色，再把两组线段投到相同的离线相机。查看 `comparison.maxErrorBlocks`、`changedPixels` 和 `firstFailedTick`。离线结果中的 `clientVisibility` 保持 `unobserved`。输出请使用新路径。
+
+MCP 对应 `vfx_beam`、`vfx_beam_preview` 和 `vfx_player`。`vfx_beam` 接受 `{"options":{"describe":true}}` 查询组件声明，传入 `source` 可查看该配方实际使用的挂点。用 `python -m mcstudio guide vfx_beam` 查看参数。原生 `python -m VFXStudio` 可直接使用这三个子命令。
+
+### 配方与坐标
+
+`vfx-beam/1` 是声明式配方。`vfx:HelixBeam@1.0.0` 的 `params.geometry` 可选 `Beam`（直芯和可选外晕）、`Helix`（单螺旋）或默认的 `HelixBeam`（直芯和两根相差 π 的螺旋）。三者共用预警和汇聚阶段。`halo` 控制轴上外晕。
+
+| 字段 | 约定 |
+| --- | --- |
+| `timing` | 技能局部 tick。`[start,focus)` 汇聚，`[focus,fire)` 预警，`[fire,fire+duration)` 主束，接着经过 `fade` 刻的余辉再清空。没有汇聚挂点时第一阶段不出线。 |
+| `inputs` | `origin` 和 `target` 引用射线起点和当前截断终点，`feeders` 可选。所有输入均用世界坐标。宿主负责射线检测。 |
+| `anchors` | 离线绑定可用 `[x,y,z]`、按技能 tick 递增的 `[[tick,xyz],…]` 或 `{"step":[[tick,xyz],…]}`。前者固定，中者线性插值，后者在事件发生时切换，适合突然出现的墙。 |
+| `curves` | 键为 `[相对 fire 的 tick,值]`。范围外保持端值。`color / other / core / warning` 用 `#RRGGBB` 逐通道线性插值。`width / radius / curvature` 单位为格，`opacity` 取 0 到 1。 |
+| `phase / pitch / speed` | 初始相位用弧度，沿轴旋转量用弧度/格，角速度用弧度/tick。对角速度曲线分段积分，跳帧、重放或倒序采样得到相同结果。 |
+
+取起点指向终点的单位方向 `n`。局部零角指向归一化的 `(n.z,0,-n.x)`，垂直射线取 +X。正角转向 `n × 零角方向`。`curvature` 沿这个方向将中心线中点抬起，端点保持固定。`spacing` 控制轴向采样间距，上限 384 段。重合端点不生成几何。
+
+`centerline`、`segments`、`warningRadius`、`coreRadius`、`outerRadius` 描述世界空间采样和主束的近似视觉范围。`--detail` 的 `lines` 每项为 `[用途,起点,终点,直径,ARGB]`。`warning` 是预警，`decoration` 是装饰，`feeder` 是汇聚，`core` 是亮芯，`afterglow` 是余辉。服务端单独计算伤害资格和真实碰撞范围。
+
+### 共享战斗时间
+
+[战斗样例](../examples/vfx/combat.json) 在工程内声明组件。`VFXStudio.beam_combat.adapters()` 将实现显式注册给 MC Studio。加载 JSON 时不会执行工程指定的代码。以下入口需要安装 MC Studio，省略 `--output` 的 `retime` 仅返回预演结果。
+
+```sh
+python -m VFXStudio.beam_combat combat sample examples/vfx/combat.json --ticks 119 13 109 96 96.5
+python -m VFXStudio.beam_combat combat retime examples/vfx/combat.json --event fire --tick 100
+python -m VFXStudio.beam_combat combat export examples/vfx/combat.json --output work/prism-schedule.json
+python -m mcstudio vfx player work/prism-schedule.json --package example.boss.fx -o work/prism-player
+```
+
+要保存改时版本，先用 `combat inspect` 读取 `revision`，在 `retime` 后加 `--expect <revision> --output work/prism-100.json`，然后对新文件运行 `export`。单改 `fire` 从 96 到 100 后，`reset` 从 109 到 113，`end` 从 119 到 123，`clear` 从 127 到 131，`stunned` 保持 138。`reset` 由战斗层消费，光束持续播放。若设置 `data.rayTrack`，采样时读取前置轨道的 `ray.origin` 和 `laser.endpoint`。缺少上游射线会返回 `missing_ray`。
+
+### 实机接入与可见性
+
+导出目录的接入说明包含 `VfxPlayer.Follow` 示例。将 `player.json` 中的 `beam.sockets` 逐一绑定，传入施法开始的世界时间。实机使用宿主每帧返回的世界坐标，`anchors` 仅用于离线。折光采用锁定的射线起点，八个 `clasp` 只参与汇聚。若宿主按游戏刻缓存射线，应在障碍物发生变化时更新终点。`onBeamDraw` 记录几何提交和预算裁切情况。
+
+```sh
+python -m VFXStudio beam work/test.json --capture work/capture.json -o work/comparison.json
+```
+
+`vfx-beam-capture/1` 清单包含 `revision`、可选的 `runtimeHash`（`.vfxbeam` 的 SHA-256）、`instance`（`actor / cast / dimension / startGameTime`）及按技能 tick 递增的 `frames`。每帧包含 `tick`、`on / off / repeat` 三次观测及该帧的 `draw` 记录。完全消退后可以省略 `draw`。
+
+- 观测使用同一机位、施法和世界时间。提供 `file`（清单内相对 PNG 路径）、`sha256`、`cast`、`gameTime`、`muted` 和 `camera`（`eye / yaw / pitch / fov / view / particles`）。只有 `off` 关闭本特效。若有 `sceneTick`，三次必须一致。
+- 提交记录包含 `id / cast / gameTime / tick / origin / target / vertices / warnings / budget` 以及 `sockets` 中各汇聚点的世界坐标。`warnings` 是预警顶点数，`budget` 是预算裁切标记。端点和挂点容差为 0.0001 格。
+- 通过 JDK 21 比较三张图片，统计稳定变化像素。结果针对整个特效。修订不符返回 `stale`，机位不匹配或缺少活跃帧证据返回 `insufficient`，几何或时序不符返回 `failed` 并记录首个失败 tick。
+
 ## 多段特效共用一个 Java 播放器
 
-`player` 和 MCP 的 `vfx_player` 都接受单个 `vfx/1`、按名称保存完整场景的 JSON 对象，或 `vfx-player-pack/1` 清单。已有 `catalog.json` 若用片段名作键、完整 `vfx/1` 场景作值，可以直接作为输入。
+`player` 和 MCP 的 `vfx_player` 都接受单个 `vfx/1` 或 `vfx-beam/1`、按名称保存完整场景的 JSON 对象、`vfx-player-pack/1` 清单，或包含已编译光束的 `mcstudio.schedule/1`。可以混装烘焙场景和动态光束。导出共享时间表时只提取已注册的光束轨道。
 
 接着上面的示例，先运行 `python -m VFXStudio init work/portal.json --preset portal`。把下列内容保存到 `work/clips.json`。
 

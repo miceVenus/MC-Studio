@@ -1,0 +1,18 @@
+{
+  "format": "vfx-beam/1",
+  "component": "vfx:HelixBeam@1.0.0",
+  "id": "demo:soul",
+  "timing": {"start": 16, "focus": 74, "fire": 96, "duration": 23, "fade": 8},
+  "seed": 37,
+  "inputs": {"origin": "origin", "target": "endpoint"},
+  "params": {
+    "color": "#BE5AFF", "other": "#331056", "core": "#DABDFF", "warning": "#AC61FF",
+    "phase": -65.28, "spacing": 0.32
+  },
+  "curves": {
+    "speed": [[-1, -0.42], [12, -0.17], [23, 0.43]],
+    "opacity": [[0, 1], [19, 0.89], [31, 0.51]]
+  },
+  "anchors": {"origin": [0, 3.52, 3.14], "endpoint": [0, 2, 23]},
+  "camera": {"eye": [18, 8, 20], "target": [0, 3, 13], "fov": 49}
+}

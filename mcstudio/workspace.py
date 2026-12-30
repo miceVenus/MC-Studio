@@ -4,6 +4,10 @@ import os
 import sys
 from pathlib import Path
 
+from studio_common.tool_help import EXAMPLES
+
+from .offline import inputs
+
 MODULES = {
     "block": ("BlockStudio", "blockstudio.cli", "main", "Structures and voxel scenes"),
     "prop": ("PropStudio", "propstudio.cli", "main", "Custom blocks, furniture and event-driven animation"),
@@ -17,7 +21,11 @@ PACKAGE = Path(__file__).resolve().parent
 CHECKOUT = (PACKAGE.parent / "GameBridge/gamebridge/cli.py").is_file()
 ASSETS = PACKAGE.parent if CHECKOUT else PACKAGE / "_assets"
 SEEDS = (
-    "EntityStudio/entities/crystal_crab.json",
+    "examples/combat/refraction.json",
+    "examples/combat/crab.json",
+    *dict.fromkeys(inputs()),
+    EXAMPLES["world_arena"]["source"],
+    EXAMPLES["vfx_beam_preview"]["source"],
     "GameBridge/examples/expedition.yaml",
     *(
         f"BattleStudio/scenarios/{name}"

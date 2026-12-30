@@ -61,6 +61,17 @@ public final class RuntimeChecks {
     }
 
     public static void main(String[] args) throws java.io.IOException {
+        var observed=new ArrayList<Frame.Draw>();
+        var draw=new Frame(Set.of(),Set.of("prism"),Map.of()).playAt("prism",96.25).onBaseDraw(observed::add);
+        if(!observed.isEmpty())throw new AssertionError("A pose request is not a draw");
+        draw.reusePose(96);
+        draw.submitted(2,123);
+        draw.submitted(0,456);
+        if(!observed.equals(List.of(new Frame.Draw(2,"prism",96.0,123,true))))
+            throw new AssertionError("LOD or cached pose mismatch");
+        new Frame(Set.of(),Set.of(),Map.of()).onBaseDraw(observed::add).submitted(0,12);
+        if(!observed.getLast().equals(new Frame.Draw(0,null,null,12,false)))
+            throw new AssertionError("Automatic motion leaked the previous frame");
         var def=Definition.resource("catalog/crystal_crab",Definition.class);
         String capture = trace(def);
         if (args.length==1) java.nio.file.Files.writeString(java.nio.file.Path.of(args[0]),capture);

@@ -1,0 +1,21 @@
+{
+  "format": "vfx-beam/1",
+  "component": "vfx:HelixBeam@1.0.0",
+  "id": "demo:prism",
+  "timing": {"start": 16, "focus": 74, "fire": 96, "duration": 23, "fade": 8},
+  "seed": 37,
+  "inputs": {"origin": "origin", "target": "endpoint", "feeders": ["left", "right"]},
+  "params": {"color": "#42FFE6", "other": "#FF66BD", "phase": -65.28, "speed": -0.68},
+  "curves": {
+    "width": [[0, 1.04], [2, 0.94], [13, 1.0], [23, 0.97]],
+    "curvature": [[0, 0], [23, 0]],
+    "opacity": [[-22, 0.85], [-8, 1]]
+  },
+  "anchors": {
+    "origin": [0, 3.52, 3.14],
+    "endpoint": {"step": [[0, [0, 2, 23]], [85, [0, 2.8419, 12]]]},
+    "left": [[16, [-1.45, 3.75, 2]], [96, [-1.9, 4.5, 1.8]], [127, [-1.25, 3.75, 2]]],
+    "right": [[16, [1.45, 3.75, 2]], [96, [1.9, 4.5, 1.8]], [127, [1.25, 3.75, 2]]]
+  },
+  "camera": {"eye": [13, 7, 16], "target": [0, 3, 9], "fov": 48}
+}

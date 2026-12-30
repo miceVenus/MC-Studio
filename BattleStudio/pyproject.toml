@@ -16,7 +16,8 @@ dependencies = ["Pillow>=10","imageio-ffmpeg>=0.5","PyYAML>=6,<7"]
 battlestudio = "battlestudio.cli:main"
 
 [tool.setuptools]
-packages = ["battlestudio", "battlestudio._protocol"]
+packages = ["battlestudio", "battlestudio._protocol", "battlestudio._standalone"]
 
 [tool.setuptools.package-data]
 battlestudio = ["*.html"]
+"battlestudio._standalone" = ["LICENSE"]

@@ -1,0 +1,171 @@
+{
+  "format": "mcstudio.combat/1",
+  "id": "demo:refraction",
+  "owner": "demo",
+  "seed": 37,
+  "instance": {
+    "actor": "demo-queen",
+    "cast": "cast-01",
+    "dimension": "minecraft:overworld",
+    "startGameTime": 1000
+  },
+  "events": {
+    "begin": 0,
+    "lock": 13,
+    "scatter": 16,
+    "wave2": {"event": "scatter", "offset": 13},
+    "wave3": {"event": "wave2", "offset": 13},
+    "wave4": {"event": "wave3", "offset": 13},
+    "wave5": {"event": "wave4", "offset": 13},
+    "focus": 74,
+    "fire": 96,
+    "lance": {"event": "fire", "offset": 0},
+    "reset": {"event": "fire", "offset": 13},
+    "end": {"event": "fire", "offset": 23},
+    "clear": {"event": "end", "offset": 8},
+    "stunned": 138,
+    "pearl": {"event": "stunned", "offset": 12}
+  },
+  "anchors": {
+    "origin": [
+      0,
+      3.52,
+      3.14
+    ],
+    "endpoint": [
+      0,
+      2,
+      19
+    ],
+    "left": [
+      -1,
+      3.75,
+      2.25
+    ],
+    "right": [
+      1,
+      3.75,
+      2.25
+    ]
+  },
+  "camera": {
+    "eye": [
+      6,
+      2.3,
+      23
+    ],
+    "target": [
+      0,
+      2.8,
+      13
+    ],
+    "fov": 55
+  },
+  "components": [
+    {
+      "id": "demo:HelixBeam",
+      "version": "1.0.0",
+      "description": "Double helix guide around a clipped segment, for offline composition checks.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "type": "string",
+            "unit": "sRGB",
+            "default": "#ff518d"
+          },
+          "other": {
+            "type": "string",
+            "unit": "sRGB",
+            "default": "#41eabc"
+          },
+          "radius": {
+            "type": "number",
+            "unit": "block",
+            "default": 0.55,
+            "minimum": 0,
+            "maximum": 4
+          },
+          "turns": {
+            "type": "integer",
+            "unit": "turn",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 20
+          },
+          "speed": {
+            "type": "number",
+            "unit": "turn/tick",
+            "default": 0.025
+          }
+        }
+      },
+      "sockets": [
+        "origin",
+        "endpoint"
+      ],
+      "outputs": [
+        "guides"
+      ],
+      "dependencies": [],
+      "preview": [
+        "wire"
+      ],
+      "export": [
+        "schedule"
+      ],
+      "recipe": {
+        "guides": [
+          {
+            "from": "origin",
+            "to": "endpoint",
+            "color": "#fff8ca",
+            "width": 5
+          },
+          {
+            "from": "origin",
+            "to": "endpoint",
+            "color": {"$param": "color"},
+            "radius": {"$param": "radius"},
+            "turns": {"$param": "turns"},
+            "phase": 0,
+            "speed": {"$param": "speed"},
+            "width": 4
+          },
+          {
+            "from": "origin",
+            "to": "endpoint",
+            "color": {"$param": "other"},
+            "radius": {"$param": "radius"},
+            "turns": {"$param": "turns"},
+            "phase": 0.5,
+            "speed": {"$param": "speed"},
+            "width": 4
+          }
+        ]
+      }
+    }
+  ],
+  "tracks": [
+    {"id": "open", "lane": "entity", "start": "begin", "end": "lock", "data": {"pose": "open"}},
+    {"id": "aim", "lane": "battle", "start": "begin", "end": "lock", "data": {"intent": "track"}},
+    {"id": "hold", "lane": "entity", "start": "lock", "end": "scatter", "data": {"pose": "hold"}},
+    {"id": "emit", "lane": "entity", "start": "scatter", "end": "wave5", "data": {"pose": "emit"}},
+    {"id": "fan0", "lane": "battle", "start": "scatter", "data": {"count": 11, "speed": 1.38, "fullAngle": 108}},
+    {"id": "fan1", "lane": "battle", "start": "wave2", "data": {"count": 11, "speed": 1.38, "fullAngle": 56.16}},
+    {"id": "fan2", "lane": "battle", "start": "wave3", "data": {"count": 9, "speed": 1.38, "fullAngle": 29.2032}},
+    {"id": "fan3", "lane": "battle", "start": "wave4", "data": {"count": 9, "speed": 1.38, "fullAngle": 15.185664}},
+    {"id": "fan4", "lane": "battle", "start": "wave5", "data": {"count": 7, "speed": 1.38, "fullAngle": 7.89654528}},
+    {"id": "gather", "lane": "vfx", "start": "wave5", "end": "fire", "data": {"guides": [{"from": "left", "to": "origin", "color": "#ffa066", "width": 3},{"from": "right", "to": "origin", "color": "#ffa066", "width": 3}]}},
+    {"id": "charge", "lane": "entity", "start": "focus", "end": "fire", "data": {"pose": "charge"}},
+    {"id": "warning", "lane": "vfx", "start": "focus", "end": "fire", "data": {"guides": [{"from": "origin", "to": "endpoint", "color": "#f5819e"}]}},
+    {"id": "spray", "lane": "entity", "start": "fire", "end": "end", "data": {"pose": "spray"}},
+    {"id": "beam", "lane": "vfx", "start": "fire", "end": "end", "component": "demo:HelixBeam@1.0.0", "params": {"turns": 4}},
+    {"id": "damage", "lane": "battle", "start": "fire", "end": "end", "data": {"intent": "laser_window", "guides": [{"from": "origin", "to": "endpoint", "color": "#fc6358", "width": 2}]}},
+    {"id": "reset", "lane": "battle", "start": "reset", "data": {"intent": "reset_eligibility"}},
+    {"id": "fade", "lane": "vfx", "start": "end", "end": "clear", "data": {"guides": [{"from": "origin", "to": "endpoint", "color": "#836a88", "width": 3}]}},
+    {"id": "stunned", "lane": "entity", "start": "stunned", "data": {"pose": "stunned"}},
+    {"id": "pearl", "lane": "vfx", "start": "pearl", "data": {"intent": "weakpoint"}}
+  ]
+}

@@ -62,6 +62,9 @@ EXAMPLES = {
     "vfx_storyboard": {"source": "bloom.json", "output": "frames.png", "options": {"ticks": [0, 15, 45]}},
     "vfx_player": {"source": "clips.json", "output": "player", "options": {"package": "demo.boss.fx"}},
     "world_init": {"output": "valley.json", "options": {"preset": "ridge", "seed": "771"}},
+    "vfx_beam": {"options": {"describe": True}},
+    "vfx_beam_preview": {"source": "examples/vfx/helix.json", "output": "out/beam"},
+    "world_arena": {"source": "examples/arena.json", "output": "range-flat", "options": {"case": "flat"}},
     "world_survey": {"source": "valley.json", "output": "survey.json", "options": {"count": 4}},
     "world_render": {"source": "valley.json", "output": "valley.png"},
 }

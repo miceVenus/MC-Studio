@@ -26,6 +26,7 @@ public final class CombatLab {
     private static final Gson JSON = new Gson();
     private BiConsumer<Entity, JsonObject> sink;
     private volatile Match match;
+    private GeometryProbe.Watch probe;
     private final Pilot pilot = new Pilot();
 
     public CombatLab(IEventBus bus) {
@@ -58,7 +59,7 @@ public final class CombatLab {
         InterModComms.sendTo("gamebridge", "lab.v1", () -> server);
         InterModComms.sendTo("gamebridge", "lab.client.v1", () -> client);
         InterModComms.sendTo("gamebridge", "lab.capabilities.v1", () -> fields(
-            "version", 1, "actions", List.of("start", "warn", "stop", "release"), "spaces", List.of("world")));
+            "version", 1, "actions", List.of("start", "warn", "stop", "release", "probe", "watchRay"), "spaces", List.of("world")));
     }
 
     private JsonObject request(Entity subject, JsonObject args) {
@@ -68,6 +69,15 @@ public final class CombatLab {
             || !server.getWorldData().getLevelName().startsWith("GB_"))
             throw new IllegalStateException("Expected private GameBridge observer");
         String command = args.get("action").getAsString();
+        if ("probe".equals(command) || "watchRay".equals(command)) {
+            if (match != null || !server.tickRateManager().isFrozen())
+                throw new IllegalStateException("Probe an idle, frozen lab");
+            if ("watchRay".equals(command)) {
+                probe = new GeometryProbe.Watch(p, args);
+                return fields("startGameTime", probe.start);
+            }
+            return GeometryProbe.sample(p, args);
+        }
         if ("start".equals(command)) {
             if (match != null || !server.tickRateManager().isFrozen()
                 || p.gameMode.getGameModeForPlayer() != GameType.SURVIVAL || !p.isAlive())
@@ -100,6 +110,7 @@ public final class CombatLab {
     }
 
     private void after(ServerTickEvent.Post event) {
+        if (probe != null && !probe.update(event.getServer(), sink)) probe = null;
         var m = match;
         if (m == null || m.outcome != null || m.player.getServer() != event.getServer()) return;
         m.tick = (int)(m.level.getGameTime() - m.startTime);

@@ -1,0 +1,5 @@
+{
+  "format": "entitystudio.distance/1",
+  "clips": {"slam": [4, 16, 23]},
+  "size": "640x360"
+}

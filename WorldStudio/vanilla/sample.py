@@ -25,6 +25,81 @@ def checked(root: Path, glob: str) -> Path:
     return candidates[0].resolve()
 
 
+def _run_probe(temp, cache, jdk, sources, main, args, timeout):
+    """Compile an internal probe against the local vanilla 1.21.1 cache without any mod loader."""
+    intermediate = Path(cache).resolve() / "intermediate_results"
+    server = Path(cache).resolve() / "artifacts/minecraft_1.21.1_server.jar"
+    jar = checked(intermediate, "rename_*_output.jar")
+    java = Path(jdk).resolve() / "bin"
+    deps = temp / "deps"
+    deps.mkdir()
+    # Take only the original Minecraft server distribution's libraries and data.
+    with ZipFile(server) as source:
+        for info in source.infolist():
+            if not info.filename.endswith(".jar"):
+                continue
+            if info.filename.startswith("META-INF/libraries/"):
+                dest = deps / Path(info.filename).name
+            elif info.filename == "META-INF/versions/1.21.1/server-1.21.1.jar":
+                dest = temp / "resources.jar"
+            else:
+                continue
+            with source.open(info) as inp, dest.open("xb") as out:
+                shutil.copyfileobj(inp, out)
+    if not (temp / "resources.jar").exists():
+        raise ValueError("Expected a vanilla 1.21.1 distribution")
+    with ZipFile(jar) as source:
+        if "net/minecraft/world/level/levelgen/RandomState.class" not in source.namelist():
+            raise ValueError("A Mojang-named development jar is required")
+        if any(entry.startswith(("net/neoforged/", "net/minecraftforge/")) for entry in source.namelist()):
+            raise ValueError("The sampling fixture must be free of mod loaders")
+    cp = os.pathsep.join(map(str, (temp, jar, temp / "resources.jar", deps / "*")))
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper() not in {"JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH"}
+    }
+    exe = ".exe" if os.name == "nt" else ""
+    cmds = [
+        [
+            java / ("javac" + exe),
+            "-encoding",
+            "UTF-8",
+            "-proc:none",
+            "--release",
+            "21",
+            "-cp",
+            cp,
+            "-d",
+            temp,
+            *sources,
+        ],
+        [
+            java / ("java" + exe),
+            "-Djava.awt.headless=true",
+            "-Xmx1600m",
+            "-XX:ActiveProcessorCount=4",
+            "-cp",
+            cp,
+            main,
+            *args,
+        ],
+    ]
+    for cmd in cmds:
+        result = subprocess.run(
+            [str(x) for x in cmd],
+            cwd=temp,
+            capture_output=True,
+            env=env,
+            timeout=timeout,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if result.returncode:
+            raise RuntimeError((result.stderr + result.stdout)[-3900:])
+
+
 def sample(
     *,
     output: Path,
@@ -48,92 +123,21 @@ def sample(
     output = Path(output).resolve()
     if output.exists():
         raise ValueError(f"Already exists: {output}")
-    intermediate = Path(cache).resolve() / "intermediate_results"
-    server = Path(cache).resolve() / "artifacts/minecraft_1.21.1_server.jar"
-    jar = checked(intermediate, "rename_*_output.jar")
-    java = Path(jdk).resolve() / "bin"
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="ws-vanilla-") as d:
         temp = Path(d)
-        deps = temp / "deps"
-        deps.mkdir()
         target = temp / ("grids" if count > 1 else "grid.json")
         if count > 1:
             target.mkdir()
-        # Take only the original Minecraft server distribution's libraries and data.
-        with ZipFile(server) as source:
-            for info in source.infolist():
-                if not info.filename.endswith(".jar"):
-                    continue
-                if info.filename.startswith("META-INF/libraries/"):
-                    dest = deps / Path(info.filename).name
-                elif info.filename == "META-INF/versions/1.21.1/server-1.21.1.jar":
-                    dest = temp / "resources.jar"
-                else:
-                    continue
-                with source.open(info) as inp, dest.open("xb") as out:
-                    shutil.copyfileobj(inp, out)
-        if not (temp / "resources.jar").exists():
-            raise ValueError("Expected a vanilla 1.21.1 distribution")
-        with ZipFile(jar) as source:
-            if "net/minecraft/world/level/levelgen/RandomState.class" not in source.namelist():
-                raise ValueError("A Mojang-named development jar is required")
-            if any(
-                entry.startswith(("net/neoforged/", "net/minecraftforge/")) for entry in source.namelist()
-            ):
-                raise ValueError("The sampling fixture must be free of mod loaders")
-        cp = os.pathsep.join(map(str, (temp, jar, temp / "resources.jar", deps / "*")))
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k.upper() not in {"JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH"}
-        }
-        exe = ".exe" if os.name == "nt" else ""
-        cmds = [
-            [
-                java / ("javac" + exe),
-                "-encoding",
-                "UTF-8",
-                "-proc:none",
-                "--release",
-                "21",
-                "-cp",
-                cp,
-                "-d",
-                temp,
-                HERE / "VanillaProbe.java",
-            ],
-            [
-                java / ("java" + exe),
-                "-Djava.awt.headless=true",
-                "-Xmx1600m",
-                "-XX:ActiveProcessorCount=4",
-                "-cp",
-                cp,
-                "VanillaProbe",
-                dimension,
-                seed,
-                *center,
-                size,
-                step,
-                y,
-                target,
-                count,
-            ],
-        ]
-        for cmd in cmds:
-            result = subprocess.run(
-                [str(x) for x in cmd],
-                cwd=temp,
-                capture_output=True,
-                env=env,
-                timeout=timeout,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            if result.returncode:
-                raise RuntimeError((result.stderr + result.stdout)[-3900:])
+        _run_probe(
+            temp,
+            cache,
+            jdk,
+            [HERE / "VanillaProbe.java"],
+            "VanillaProbe",
+            (dimension, seed, *center, size, step, y, target, count),
+            timeout,
+        )
         output.parent.mkdir(exist_ok=True, parents=True)
         if count > 1:
             rows = []

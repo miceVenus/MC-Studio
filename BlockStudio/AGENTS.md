@@ -18,4 +18,6 @@
 
 11. 实走验收用 `guide --topic manual.playtest`。直坡使用 `forward_only`，有转角的步道用 `walk`。先预检，明确执行时传 `--execute`，用 `--scene` 保留卡点来源和 3D 轨迹。分别报告 `reached`、`outcome` 和 `unverified`。回归时保留相同规则并传 `--baseline`，比较前后使用的服务端时钟模式须一致。
 
-维护工具时用 `python -m unittest discover -s tests -v`。`examples/agent_loop.py`、`examples/level_lab.py`、`examples/audit_lab.py` 和 `examples/journey_lab.py` 提供小型集成校验。测试生成物放 `out/`，机器专用配置和资源放 `.local/`。核心工具代码不依赖同级 Mod 源码。WEB 实机脚本仅在显式调用时使用可信的同级 Studio 和独立测试存档。
+12. 掩体试验场用 `guide --topic manual.arena`。先 `arena sample` 查锁定与建墙前后的结果。向新目录 `arena export` 后用 `arena verify --enforce` 复查。动态场景从 `empty` 起步，单独交付补丁。已旋转的结构只平移一次。用放置后的配方和 `arena timing --require-server --enforce` 查计划建墙刻及前后各一刻。用 `arena compare` 复核完整施法。区分模拟回读、服务端时刻与实际伤害。
+
+维护工具时用 `python -m unittest discover -s tests -v`。`examples/agent_loop.py`、`examples/level_lab.py`、`examples/audit_lab.py`、`examples/journey_lab.py` 和 `examples/arena_lab.py` 提供小型集成校验。测试生成物放 `out/`，机器专用配置和资源放 `.local/`。核心工具代码不依赖同级 Mod 源码。WEB 实机脚本仅在显式调用时使用可信的同级 Studio 和独立测试存档。

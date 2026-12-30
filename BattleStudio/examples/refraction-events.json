@@ -1,0 +1,16 @@
+{
+  "cast": "begin",
+  "lock": "lock",
+  "row0": "scatter",
+  "row1": "wave2",
+  "row2": "wave3",
+  "row3": "wave4",
+  "row4": "wave5",
+  "focus": "focus",
+  "fire": "fire",
+  "reset": "reset",
+  "end": "end",
+  "fadeEnd": "clear",
+  "transition": "stunned",
+  "pearl_open": "pearl"
+}

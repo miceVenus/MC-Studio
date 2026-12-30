@@ -165,6 +165,10 @@ def expand(path):
     path = Path(path).resolve()
     suite = load(path)
     require(isinstance(suite, dict), "Expected a JSON suite object")
+    if "barrage" in suite:
+        from .barrage import Plan
+
+        return Plan(suite).suite
     fields = {"format", "id", "title", "fixtures", "cases", "camera"}
     if unknown := set(suite) - fields:
         raise ValueError(f"Unknown suite fields {sorted(unknown)}. {SETUP_HINT}")

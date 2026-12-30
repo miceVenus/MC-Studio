@@ -9,8 +9,10 @@ from .project import MB, ROOTS, StudioError, node_request, read, save
 
 ACTIONS = {
     "vfx": {
+        "beam": "Inspect or sample a vfx-beam/1 HelixBeam. Use describe for schema, ticks for ordered or fractional world-space samples.",
+        "beam_preview": "Export offline beam frames and Java player. Verify compares the exported Java 21 geometry and its projected pixels.",
         "visibility": "Check vfx-sight/1 first-person warning captures, compare synchronized on/off/on frames, export interactive local evidence. Requires JDK 21.",
-        "player": "Export one NeoForge 1.21.1 player for a vfx/1 scene, a key-to-scene catalog or a vfx-player-pack/1 JSON with clips [{key, source}]. Includes telegraphs and optional EntityStudio sockets.",
+        "player": "Export one NeoForge 1.21.1 player for vfx/1, vfx-beam/1, compiled MC Studio beam schedules, inline catalogs or vfx-player-pack/1. Includes telegraphs and optional EntityStudio sockets.",
         "link": "Verify interface.zip. Optional clip, stage and tick yield ordered FX, sockets and world-space contacts.",
         "pack": "Bake an EntityStudio exchange package and optional editor.json into a new runtime directory.",
         "streams": "Build a vfx-flow-project/1 against verified placements. Return a new runtime directory.",
@@ -20,6 +22,7 @@ ACTIONS = {
         "photon_build": "Export vfx-photon/1, vfx-photon-pack/1, .fx or .fxproj to new assets and projects folders with SHA-256 manifest.",
     },
     "world": {
+        "arena": "Compile world-arena/1 placement and collision predictions. Optional cover is blockstudio.arena/1. Readback and baseline are frozen world-readback/1 indexes. Layout adds BlockStudio NBT. Offline only.",
         "atlas": "Build world-tiles/2 from NFM1, author JSON with raw uint16 data or fixed NBT. Optional metadata + raw resolve NFM templates. Writes overview.html.",
         "voxel": "Inspect an atlas revision. Use at=[x,y,z] for a world voxel or sight=ID for a registered sight line.",
         "edit": "Move, set or fill atlas cells in world coordinates. Supply edits JSON or options.patch with ops. Omit output to preview affected chunks and tests. Saving needs expect and a sibling JSON path.",
@@ -35,6 +38,8 @@ ACTIONS = {
 }
 # These names are top-level, operator-selected paths. Everything in options is data only.
 FILES = {
+    "beam": ("capture",),
+    "arena": ("readback", "baseline", "cover"),
     "atlas": ("raw", "metadata", "settings", "checks"),
     "edit": ("edits", "checks"),
     "window": ("settings",),
@@ -45,6 +50,7 @@ FILES = {
 }
 FILES.update(partition=("settings", "previous"), diff=("design", "previous"))
 DIRECTORIES = {
+    "arena",
     "atlas",
     "export_atlas",
     "plan",
@@ -57,10 +63,21 @@ DIRECTORIES = {
     "window",
     "diff",
     "visibility",
+    "beam_preview",
 }
 
 
 def arguments(parser, verb):
+    if verb == "arena":
+        parser.add_argument("--case", help="flat, a terrain variant or (with --cover) wall, slit or dynamic")
+        parser.add_argument("--layout", action="store_true", help="export a GameBridge-compatible layout")
+    if verb in ("beam", "beam_preview"):
+        parser.add_argument("--ticks", nargs="+", type=float)
+        if verb == "beam":
+            parser.add_argument("--describe", action="store_true")
+            parser.add_argument("--detail", action="store_true")
+        else:
+            parser.add_argument("--verify", action="store_true")
     if verb == "voxel":
         parser.add_argument("--at", type=int, nargs=3)
         parser.add_argument("--sight")
@@ -181,10 +198,18 @@ def dispatch(studio, verb, source, output, options, files):
         raise StudioError("Select a new output directory")
     if output and output.exists():
         raise FileExistsError(output)
+    if verb in ("beam", "beam_preview"):
+        from VFXStudio.beam_preview import dispatch as beam
+
+        return beam(verb, source, output, **paths, **options)
     if verb == "visibility":
         from VFXStudio.sight import evaluate
 
         return evaluate(source, output)
+    if verb == "arena":
+        from WorldStudio.arena_review import build
+
+        return build(source, output, paths, **options)
     if verb == "atlas":
         from WorldStudio.atlas import create
 

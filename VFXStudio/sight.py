@@ -15,6 +15,45 @@ def require(value, msg):
         raise StudioError(msg, "sight")
 
 
+def measure_pixels(jobs, rows):
+    """Measure registered on/off/repeat path triples, writing scalar results on the matching records."""
+    home = os.getenv("JDK21_HOME") or os.getenv("JAVA_HOME")
+    java = Path(home) / "bin" / ("java.exe" if os.name == "nt" else "java") if home else None
+    proc = subprocess.run(
+        [
+            str(java) if java and java.is_file() else "java",
+            "-Djava.awt.headless=true",
+            str(Path(__file__).with_name("qa") / "ReadPixels.java"),
+        ],
+        text=True,
+        encoding="utf8",
+        input="\n".join(jobs) + "\n",
+        capture_output=True,
+        timeout=240,
+        check=False,
+    )
+    require(
+        proc.returncode == 0 and len(proc.stdout.splitlines()) == len(rows),
+        "JDK 21 PNG analysis failed. " + proc.stderr[-500:],
+    )
+    masks = []
+    for row, line in zip(rows, proc.stdout.splitlines(), strict=True):
+        measure, mask = line.split("\t")
+        masks.append(mask)
+        w, h, n, strong, unstable, delta, *box = map(int, measure.split())
+        row["metrics"] = {
+            "width": w,
+            "height": h,
+            "pixels": n,
+            "strong": strong,
+            "unstable": unstable,
+            "percent": round(n * 100 / (w * h), 4),
+            "meanLumaDelta": round(delta / n, 2) if n else None,
+            "bounds": box if n else None,
+        }
+    return masks
+
+
 def evaluate(source, output):
     source = Path(source)
     d = read(source)
@@ -100,40 +139,7 @@ def evaluate(source, output):
                 )
                 jobs.append("\t".join(paths))
                 rows.append(item)
-    home = os.getenv("JDK21_HOME") or os.getenv("JAVA_HOME")
-    java = Path(home) / "bin" / ("java.exe" if os.name == "nt" else "java") if home else None
-    proc = subprocess.run(
-        [
-            str(java) if java and java.is_file() else "java",
-            "-Djava.awt.headless=true",
-            str(Path(__file__).with_name("qa") / "ReadPixels.java"),
-        ],
-        text=True,
-        encoding="utf8",
-        input="\n".join(jobs) + "\n",
-        capture_output=True,
-        timeout=240,
-        check=False,
-    )
-    require(
-        proc.returncode == 0 and len(proc.stdout.splitlines()) == len(rows),
-        "JDK 21 PNG analysis failed. " + proc.stderr[-500:],
-    )
-    masks = []
-    for row, line in zip(rows, proc.stdout.splitlines(), strict=True):
-        measure, mask = line.split("\t")
-        masks.append(mask)
-        w, h, n, strong, unstable, delta, *box = map(int, measure.split())
-        row["metrics"] = {
-            "width": w,
-            "height": h,
-            "pixels": n,
-            "strong": strong,
-            "unstable": unstable,
-            "percent": round(n * 100 / (w * h), 4),
-            "meanLumaDelta": round(delta / n, 2) if n else None,
-            "bounds": box if n else None,
-        }
+    masks = measure_pixels(jobs, rows)
     summary = []
     for case in d["scenes"]:
         metrics = [

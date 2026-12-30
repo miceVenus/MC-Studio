@@ -1,0 +1,14 @@
+{
+  "segments": [
+    {"clip":"prism","markers":{"scatter":"row0","focus":"focus","lance":"fire"}},
+    {"clip":"stunned","start":"transition"}
+  ],
+  "mouthSocket":"throat",
+  "lockEvent":"lock",
+  "windows":{"warning":["focus","fire"],"laser":["fire","end"],"fade":["end","fadeEnd"]},
+  "stop":"battleStop",
+  "shots":["lock","row0","focus","fire","reset","end","transition","pearl_open"],
+  "neighbors":1,
+  "size":"960x540",
+  "lod":"auto"
+}

@@ -19,9 +19,27 @@ var slash = Telegraph.sector(6, Telegraph.fromMinecraftYaw(entity.getYRot()), 90
 var player = new __PACKAGE__.VfxPlayer();
 player.onMarker((id, marker) -> System.out.println(marker.event()));
 
-// Each live effect has a unique effectId. A castId can group multiple effects.
-player.play("__DEFAULT__", effectId, castId, VfxPlayer.fixed(origin), startGameTime);
+// For a baked scene only. Use a socket resolver for a beam.
+player.play(bakedName, effectId, castId, VfxPlayer.fixed(origin), startGameTime);
 ```
+
+### 动态光束
+
+`player.json` 中带有 `beam` 的片段使用 `.vfxclip` 的事件和 `.vfxbeam` 的参数。两份资源必须一起打包。下面的 `readWorldPoints` 由宿主提供，每帧返回 `Map<String, Vec3>`。按 `beam.sockets` 的顺序提供起点、截断终点和汇聚挂点的世界坐标。宿主负责更新截断点，离线样例的 `anchors` 不参与实机播放。
+
+```java
+player.onBeamDraw(frame -> recordSubmission(frame));
+player.play(name, effectId, castId, partial -> {
+    var points = readWorldPoints(partial);
+    if (points == null) return null;
+    return socket -> {
+        var p = points.get(socket);
+        return p == null ? null : VfxPlayer.Pose.at(p);
+    };
+}, startGameTime);
+```
+
+`startGameTime` 是施法开始时刻。返回 `null` 会中断实例。`onBeamDraw` 在提交几何后报告起点、终点、顶点数和预算裁切，屏幕可见性需要同机位开关对照。光束使用直接绘制的几何，贴近相机时降低发光层不透明度，预警线保留原透明度。改变单个战斗事件时请重新编译事件表再导出，避免整段缩放影响其他事件。
 
 多段演出可用同一个 `castId`，为每段传入不同的 `effectId` 和起播时刻。每段按自己的时钟和挂点播放，起播顺序由宿主安排。`player.play(effectId, origin, startGameTime)` 仍可播放默认片段。`new VfxPlayer(clock, name)` 可指定实例的默认片段。
 

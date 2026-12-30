@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>折光 · BattleStudio 实测回放</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#0d1821;color:#edf4f6;font:16px/1.6 system-ui,"Microsoft Yahei",sans-serif;max-width:1030px;padding:20px}
+header,nav,.row,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}header,footer{justify-content:space-between}
+h1{margin:0;font-size:26px;font-weight:600}small,footer,p{color:#adc1cf}a{color:#7cddd2}button{background:#1b3243;color:#e0e8ed;border:1px solid #335267;border-radius:6px;cursor:pointer;font:inherit;padding:4px 13px}
+button:hover{border-color:#95f4da}button[aria-pressed=true]{background:#80ebcf;color:#0e2832}#cases{margin:14px 0}section{padding:14px 20px;border:1px solid #2e4351;background:#12232f;border-radius:12px}
+svg{display:block;width:100%;font:14px system-ui;fill:#b5c9d5}b{color:#99eedf}input{width:100%;accent-color:#76ead1;margin:14px 0}
+#facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}#facts div{border-left:2px solid #37586d;padding:0 12px}
+strong{display:block;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}#detail{font:14px/1.8 monospace;overflow-wrap:anywhere}
+#jump{margin:10px 0}#jump button{font-size:14px;padding:2px 10px}footer,p{margin:12px 0;font-size:14px}
+</style>
+<header><h1>折光 · 激光实测回放</h1><small>03 BattleStudio　/　05 WorldStudio　·　原版隔离校准</small></header>
+<nav id="cases"></nav>
+<section>
+<header><b id="stamp"></b><small id="cast"></small></header>
+<svg id="plot" viewBox="0 0 940 336" role="img" aria-label="同一时刻的侧视图与俯视图"></svg>
+<div class="row"><button id="back" aria-label="上一刻">−1</button><button id="next" aria-label="下一刻">+1</button>
+<span id="time"></span><button hidden id="order">切换插入顺序</button></div>
+<input type="range" id="slider" aria-label="技能刻" min="0" max="151" step="1" value="85">
+<nav id="jump"></nav>
+<div id="facts"></div><div id="detail"></div>
+</section>
+<p>横轴沿世界 +Z。上图侧视，下图俯视，纵向放大。绿色为玩家实际碰撞箱，虚线为膨胀 0.84 格的接触范围，灰色为石墙。金色表示伤害期射线，蓝色表示诊断射线。锁定前留空。</p>
+<p>使用固定绵羊作为发射锚点，向生存玩家发起每次 2 点的原版伤害。图形根据服务端采样重绘。未采集正式 Boss 伤害和客户端光效。</p>
+<footer><span><a href="HANDOFF.md">交接说明</a>　<a href="index.json">总索引</a></span><span><a id="case" href="#">场次证据</a>　<a id="damage" href="#">伤害阶段</a>　<a id="raw" href="#">原始事件</a></span></footer>
+<script>
+const cases=/*RECORDS*/null;
+const $=id=>document.getElementById(id);
+let name="T4",before=false;
+const btn=(group,text,go)=>{const node=document.createElement("button");node.textContent=text;node.onclick=go;$(group).append(node);return node};
+const tabs=Object.keys(cases).map(s=>btn("cases",s,()=>{name=s;move(s==="T4"?85:s.startsWith("T5")?109:96)}));
+const moments=[[13,"锁定"],[74,"预警"],[84,"墙前"],[85,"插入"],[86,"墙后"],[96,"首次开放"],[108,"提前回线"],[109,"重置"],[110,"延后回线"],[119,"结束"]];
+const jump=moments.map(([t,label])=>btn("jump",t+" "+label,()=>move(t)));
+const move=t=>{$("slider").value=Math.max(0,Math.min(151,t));before=false;render()};
+$("slider").oninput=e=>move(+e.target.value);
+$("back").onclick=()=>move(+$("slider").value-1);
+$("next").onclick=()=>move(+$("slider").value+1);
+$("order").onclick=()=>{before=!before;render()};
+function plot(actor,feet,eye,box,mask,r){
+ const x=z=>50+(z+161)*29, y=h=>132-(h-80)*22, top=u=>222+(u-128.5)*18;
+ let svg="";
+ function rect(l,t,w,h,color,stroke="none"){svg+='<rect x="'+l+'" y="'+t+'" width="'+w+'" height="'+h+'" fill="'+color+'" stroke="'+stroke+'" stroke-dasharray="4 3"/>'}
+ function line(a,b,c,d,color,width=1){svg+='<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+color+'" stroke-width="'+width+'"/>'}
+ function text(l,t,str){svg+='<text x="'+l+'" y="'+t+'">'+str+'</text>'}
+ function dot(l,t,color){svg+='<circle cx="'+l+'" cy="'+t+'" r="5" fill="'+color+'"/>'}
+ for(let z=-160;z<=-135;z+=5){line(x(z),34,x(z),320,"#2b4658");text(x(z)-15,25,z)}
+ text(4,68,"Y");text(4,233,"X");text(893,25,"+Z");
+ line(42,y(80),910,y(80),"#628197",2);
+ line(42,top(actor[0]),910,top(actor[0]),"#375667");
+ for(let i=0;i<12;i++)if(mask&(1<<i)){
+   rect(x(-150),y(81+Math.floor(i/3)),29,22,"#8799a7");
+   rect(x(-150),top(127+i%3),29,18,"#8799a7");
+ }
+ dot(x(actor[2]),y(actor[1]),"#b09dff");dot(x(actor[2]),top(actor[0]),"#b09dff");
+ text(x(actor[2])-15,156,"发射锚点");text(x(feet[2])-14,156,"玩家");
+ for(const m of [.84,0]){
+   const l=x(box[2]-m),w=x(box[5]+m)-l,color=m?"none":"#80ebcf",stroke=m?"#8bceb9":"none";
+   rect(l,y(box[4]+m),w,y(box[1]-m)-y(box[4]+m),color,stroke);
+   rect(l,top(box[0]-m),w,top(box[3]+m)-top(box[0]-m),color,stroke);
+ }
+ dot(x(eye[2]),y(eye[1]),"#298879");
+ if(r){
+   const a=r.origin,b=r.endpoint,c=r.active?"#ffce72":"#78bdf3";
+   for(const [map,i] of [[y,1],[top,0]]){
+     line(x(a[2]),map(a[i]),x(b[2]),map(b[i]),c,3);
+     dot(x(a[2]),map(a[i]),c);dot(x(b[2]),map(b[i]),"#ff805f");
+   }
+ }
+ $("plot").innerHTML=svg;
+}
+function render(){
+ const t=+$("slider").value,trial=cases[name],special=t===85&&name==="T4",insert=trial.insert;
+ let [time,seq,actor,feet,eye,box,mask,r,id,hp,after,cd]=trial.frames[t];
+ tabs.forEach(tab=>tab.setAttribute("aria-pressed",tab.textContent===name));
+ jump.forEach((node,i)=>{let tick=moments[i][0];node.hidden=([84,85,86].includes(tick)&&name!=="T4")||(tick===108&&name!=="T5-before")||(tick===110&&name!=="T5-after")});
+ $("order").hidden=!special;
+ if(special){
+    const snap=before?insert.before:insert.after;
+    seq=before?insert.beforeSeq:insert.afterSeq;
+    r={...r,...snap};mask=before?0:4095;
+    $("order").textContent=before?"查看插入后":"查看插入前";
+ }
+ $("stamp").textContent=name+"　技能刻 "+t+" / 151"+(special?(before?"　插入前":"　插入后"):"");
+ $("cast").textContent=trial.cast+"　"+(trial.passed?"校准通过":"有差异");
+ $("time").textContent="世界刻 "+time+"　事件 #"+seq;
+ plot(actor,feet,eye,box,mask,r);
+ const why={inactive:"伤害期外",occluded:"被墙挡住",miss:"未接触",already_attempted:"本窗已尝试",attempt:"发起伤害"};
+ const items=[["首块相对瞄准点",r?(r.beforeAim?"前方":"后方"):"尚未锁定"],["截断距离",r?r.distance.toFixed(5)+" 格":"—"],["接触与视线",r?(r.contact?"接触":"未接触")+(r.clear?" · 畅通":" · 受阻"):"—"],["命中判定",r?why[r.reason]:"伤害期外"],["玩家生命",hp+" → "+after]];
+ $("facts").replaceChildren();
+ for(const [label,v] of items){
+  const div=document.createElement("div"),sm=document.createElement("small"),st=document.createElement("strong");
+  sm.textContent=label;st.textContent=v;div.append(sm,st);$("facts").append(div);
+ }
+ const fmt=point=>"["+point.map(n=>+n.toFixed(6)).join(", ")+"]";
+ $("detail").textContent=(r?"首块 "+fmt(r.block)+"　端点 "+fmt(r.endpoint)+"　":"")+"脚点 "+fmt(feet)+"　伤害冷却 "+cd+" 刻"+(id?"　攻击 #"+id:"");
+ for(const [a,file] of [["case","evidence.json"],["damage","attacks.json"],["raw","events.jsonl"]])$(a).href=name+"/"+file;
+}
+render();
+</script></html>

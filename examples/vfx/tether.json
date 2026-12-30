@@ -1,0 +1,23 @@
+{
+  "format": "vfx-beam/1",
+  "component": "vfx:HelixBeam@1.0.0",
+  "id": "demo:tether",
+  "timing": {"start": 16, "focus": 74, "fire": 96, "duration": 23, "fade": 8},
+  "seed": 37,
+  "inputs": {"origin": "seal_a", "target": "seal_b"},
+  "params": {
+    "color": "#BE5AFF", "other": "#331056", "core": "#DABDFF", "warning": "#AC61FF",
+    "phase": -65.28, "spacing": 0.32
+  },
+  "curves": {
+    "speed": [[-1, -0.42], [12, -0.17], [23, 0.43]],
+    "opacity": [[0, 1], [19, 0.89], [31, 0.51]],
+    "curvature": [[0, 0], [19, 3]],
+    "color": [[0, "#BED0FF"], [20, "#AC77A0"]]
+  },
+  "anchors": {
+    "seal_a": [[0, [0, 3, 3]], [127, [-3.5, 4, 1]]],
+    "seal_b": [[0, [4.5, 1, 22]], [115, [0.5, 4, 19]], [127, [2.5, 3, 20]]]
+  },
+  "camera": {"eye": [18, 8, 20], "target": [0, 4, 11], "fov": 49}
+}

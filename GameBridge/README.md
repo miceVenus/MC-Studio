@@ -10,6 +10,8 @@
 
 [Tick 加速、事件停表和任务报告](TICKS.md) · [原版 YAML 样例](examples/sprint.yaml)
 
+[固定机位 A/B、战斗取证和帧时对照](TAKES.md) · [原版取证计划](examples/take.yaml)
+
 [WorldStudio 增量复拍与 BlockStudio 实走](REVIEW.md) · [离线协议检查](tests/test_world_review.py)
 
 ## L2 机关时间轴
@@ -108,6 +110,8 @@ BlockStudio 可以用 `settings autoJump=false` 关闭自动跳跃，从 `observ
 WorldStudio 的 `world-review/1` 可以直接从目录或交接 ZIP 读取。用 `python GameBridge check-review <交接包> --check rise.lamp` 做离线检查。需要实机写入时，用 `world-review` 显式指定新建隔离会话和种子。工具批量核对旧方块，复拍修改前、修改后和回滚后的同一机位，核对客户端网格与光照，并保留逐格回执。具体命令、限制和失败恢复见[联调指南](REVIEW.md)。
 
 ## 地形与大场地
+
+用 [固定场地联调](RANGE_REVIEW.md) 复查 WorldStudio 的 0° 布局和 BlockStudio 的动态墙。`range-review` 默认离线检查，显式执行时会逐场放置、冻结读回、拍摄、恢复，并比较放置前后的全部方块状态。已有回传目录可用 `--verify` 独立复查。EntityStudio 的四距离材质拍摄可通过 [`take run --mode material --arena`](TAKES.md#使用-worldstudio-平地机位) 读取实际仰角。
 
 下列放置命令需要先将一份 BlockStudio 分片包放在 `GameBridge/inbox/core`。`examples/check_layout.py --fixtures <目录>`、`check_grid.py` 和容量检查脚本是可选联调入口，需要对应工具。`examples/check_delivery.py --folder <目录>` 检查自行准备的三份交付清单。
 

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:">
+<title>EntityStudio · 四距离对照</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:2200px;background:#0b131c;color:#e5edf4;padding:clamp(12px,2vw,42px);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+header,nav,section,.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:clamp(19px,2vw,30px);margin:0 0 4px}h2{font-size:15px;margin:0}
+code,output,.stat{font:13px/1.6 Consolas,monospace}code{overflow-wrap:anywhere}
+a{color:#79e5d1;text-decoration:none}a:hover{text-decoration:underline}
+nav{margin:22px 0 18px;padding:12px 14px;background:#112230;border:1px solid #274251;border-radius:10px}
+small,p{color:#95afc3}button,select{cursor:pointer;padding:7px 12px;background:#183345;color:#e7f4fd;border:1px solid #37566a;border-radius:6px;font:inherit}
+button:hover,select:hover,button.active{background:#225360;color:#afffe7}
+#play{background:#a0efda;color:#113936;font-weight:bold;min-width:68px}
+input{flex:1;min-width:100px;accent-color:#8ae9da}
+.spacer{flex:1}#t{min-width:82px;color:#9df8e0;font-size:16px}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+article{min-width:0;border:1px solid #283b4f;border-radius:8px;background:#122131;overflow:hidden}
+article.focus{border-color:#37766e}article.focus strong{color:#83f4dc}
+article .caption{display:flex;align-items:center;gap:8px;padding:7px 10px;font-size:13px}
+article img{display:block;width:100%;cursor:crosshair;background:#10202e}
+article a{font-size:12px}strong{font-size:15px}
+section{margin:18px 0;gap:9px}.issue{font:13px Consolas,monospace}
+#details{padding:14px;background:#122131;border-radius:8px;min-height:50px}
+.hot{color:#ffb687}.cool{color:#91ddd0}
+@media(max-width:930px){#gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:510px){#gallery{grid-template-columns:1fr}}
+</style>
+<header><div><h1>四距离动态对照</h1><code id="subject"></code></div><div class="spacer"></div>
+<a href="plan.json">采样计划</a><a href="summary.json">问题摘要</a><a href="index.json">逐帧数据</a></header>
+<nav>
+<select id="clip" aria-label="动作"></select>
+<button id="back" aria-label="上一帧">上一帧</button><button id="play">播放</button><button id="next">下一帧</button>
+<input id="time" aria-label="采样帧" type="range" min="0" value="0"><output id="t"></output>
+<select id="layer" aria-label="图层"><option value="image">原始画面</option><option value="overlay">骨骼及挂点</option><option value="diff">RGB 绝对差</option></select>
+<a id="sheet">同步大图</a>
+</nav>
+<div id="gallery"></div>
+<section id="priority"><h2>优先复核</h2></section>
+<section id="worse"><h2>B 波动更高</h2></section>
+<div id="details">点选图中像素，获取原始尺寸坐标和反查命令。</div>
+<p id="notes"></p>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), data=JSON.parse($("data").textContent);
+const clips=Object.keys(data.clips), versions=Object.keys(data.sources);
+const add=(el,tag,text="",cls="")=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;el.append(e);return e};
+for(const clip of clips)add($("clip"),"option",clip);
+$("subject").textContent=data.entity+"   /   "+versions.map(v=>v+" "+data.sources[v].slice(0,9)).join("   /   ");
+if(versions.length===1)$("layer").lastElementChild.remove();
+$("notes").textContent="同一列锁定镜头，按采样顺序循环播放。亮度变化只比较相邻时刻均可见的同面 UV 区域，仍包含光照变化。跳帧、首帧或无重合样本显示为 —。A/A 最大通道差 "+data.noise+"。";
+let timer=null;
+function stop(){clearInterval(timer);timer=null;$("play").textContent="播放"}
+function pick(e,src){
+  stop();
+  const r=e.target.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)*e.target.naturalWidth/r.width);
+  const y=Math.floor((e.clientY-r.top)*e.target.naturalHeight/r.height);
+  $("details").replaceChildren();
+  add($("details"),"span","在本报告目录运行  ");
+  add($("details"),"code","entitystudio pick "+src.image+" "+x+" "+y);
+  add($("details"),"a","　查看帧记录").href=src.metadata;
+}
+function refresh(){
+  const list=data.clips[$("clip").value];
+  $("time").max=list.length-1;
+  const frame=list[+$("time").value], layer=$("layer").value;
+  $("t").textContent="T "+frame.tick;
+  $("sheet").href=frame.sheet;
+  $("gallery").replaceChildren();
+  for(const v of layer==="diff"?["A"]:versions){
+    for(const item of frame.views){
+      const d=item.distance,s=item[v],card=add($("gallery"),"article","",d===15||d===30?"focus":"");
+      const head=add(card,"div","","caption");
+      add(head,"strong",(layer==="diff"?"Δ":v)+" · "+d+" 格");
+      add(head,"span","LOD "+s.lod,"stat");
+      if(s.cropped)add(head,"span","裁切","hot");
+      add(head,"div","","spacer");
+      if(s.overview)add(head,"a","全貌").href=s.overview;
+      const img=add(card,"img");
+      img.alt=v+" / "+d;
+      img.src=layer==="diff"?item.diff:s[layer];
+      img.width=data.size[0];img.style.aspectRatio=data.size.join("/");
+      img.onclick=e=>pick(e,s);
+      const meta=add(card,"div","","caption");
+      add(meta,"span",s.pixels.join("×")+" px","stat");
+      add(meta,"span","ΔY "+(s.mean==null?"—":s.mean.toFixed(2)),"stat");
+      add(meta,"div","","spacer");
+      add(meta,"a","原图").href=s.image;
+    }
+  }
+}
+function go(clip,tick){
+  stop();$("clip").value=clip;
+  $("time").max=data.clips[clip].length-1;
+  $("time").value=data.clips[clip].findIndex(f=>f.tick===tick);
+  refresh()
+}
+function step(d){const n=+$("time").max+1;$("time").value=(+$("time").value+d+n)%n;refresh()}
+$("clip").onchange=()=>{stop();$("time").value=0;refresh()};
+$("layer").onchange=refresh;
+$("time").oninput=()=>{stop();refresh()};
+$("play").onclick=()=>{if(timer){stop();return}$("play").textContent="暂停";timer=setInterval(()=>step(1),240)};
+$("next").onclick=()=>{stop();step(1)};
+$("back").onclick=()=>{stop();step(-1)};
+for(const id of ["priority","worse"]){
+  const entries=data[id];
+  $(id).hidden=!entries.length;
+  if(!entries.length)$(id).style.display="none";
+  for(const item of entries.slice(0,5)){
+    const b=add($(id),"button",item.clip+"  T"+item.tick+"  /  "+item.distance+"m","issue");
+    b.onclick=()=>go(item.clip,item.tick);
+  }
+}
+const first=data.priority[0];
+if(first)go(first.clip,first.tick);else refresh();
+</script>
+</html>

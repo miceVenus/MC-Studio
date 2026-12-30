@@ -67,7 +67,53 @@ def _tool(name, description, args=None, required="", *, writes=False):
 
 BOX = {"type": "array", "items": INT, "minItems": 6, "maxItems": 6}
 CLOSURES = {"type": "array", "items": BOX}
+ARENA = {
+    "file": STR,
+    "case": {"type": "object", "description": "Inline arena case instead of file. See guide topic arena."},
+}
 TOOLS = [
+    _tool(
+        "sample_arena",
+        "Predict wall intersections and player sight in world space. Supply case or file.",
+        {
+            **ARENA,
+            "variant": {"type": "string", "enum": ["empty", "wall", "slit", "dynamic"]},
+            "ticks": {"type": "array", "items": INT, "maxItems": 256},
+            "placement": STR,
+            "instance_id": STR,
+        },
+    ),
+    _tool(
+        "export_arena",
+        "Build three local WEB fixtures and separate wall patches under out/arena/tag. Supply case or file.",
+        {**ARENA, "tag": STR},
+        "tag",
+        writes=True,
+    ),
+    _tool(
+        "verify_arena",
+        "Verify a cover delivery, its NBT round-trip and expected obstruction.",
+        {"folder": STR},
+        "folder",
+    ),
+    _tool(
+        "compare_arena",
+        "Review cast-relative slot and ray observations offline. Supply case or file.",
+        {**ARENA, "readback": STR, "tolerance": {"type": "number"}},
+        "readback",
+    ),
+    _tool(
+        "check_arena_timing",
+        "Check the three ticks around wall insertion. Supply case or file, plus either readback or placement and snapshots. Does not certify a full cast.",
+        {
+            **ARENA,
+            "readback": STR,
+            "placement": STR,
+            "snapshots": {"type": "array", "items": STR, "minItems": 1, "maxItems": 256},
+            "require_server": BOOL,
+            "tolerance": {"type": "number"},
+        },
+    ),
     _tool(
         "audit_journey",
         "Plan a mixed route, review landmarks and optionally export views and a passive GameBridge plan. See manual.journey.",
@@ -816,6 +862,10 @@ class Workspace:
         strict = args.get("strict", False)
         limit = integer(args.get("limit", 24), 1, 128)
         offset = integer(args.get("offset", 0), 0)
+        if tool in ("sample_arena", "export_arena", "verify_arena", "compare_arena", "check_arena_timing"):
+            from .arena_cli import workspace_call
+
+            return workspace_call(self, tool, args)
         if tool in ("check_playtest", "compare_playtests"):
             from .playtest_review import check_playtest, compare_playtests
 

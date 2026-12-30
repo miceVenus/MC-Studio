@@ -31,7 +31,7 @@ EDIT = {
         "description": "Current full SHA-256 revision from entity_read.",
     },
 }
-LAB = sorted(set(FIELDS) - {"stop", "paste", "photo", "region", "help"})
+LAB = sorted(set(FIELDS) - {"stop", "paste", "photo", "region", "help", "take_probe"})
 
 
 def tool(name, description, properties=None, required="", writes=False):
@@ -115,6 +115,33 @@ TOOLS = [
         "Run a dimension experiment from an inline plan, with immutable evidence under GameBridge/out.",
         {"plan": OBJ},
         "plan",
+        True,
+    ),
+    tool(
+        "lab_take_check",
+        "Validate an inline gamebridge.take/1 plan offline. Does not connect to a client.",
+        {"plan": OBJ},
+        "plan",
+    ),
+    tool(
+        "lab_take",
+        "Reset a disposable benchmark arena and record one material, combat or performance run.",
+        {"plan": OBJ, "mode": {"type": "string", "enum": ["material", "combat", "performance"]},
+         "variant": {"type": "string", "enum": ["A", "B"]}},
+        "plan mode",
+        True,
+    ),
+    tool(
+        "lab_take_replay",
+        "Recheck a take-* recording offline. Optionally inspect one scene and skill tick.",
+        {**RUN, "scene": TEXT, "tick": INT, "expect": TEXT},
+        "run",
+    ),
+    tool(
+        "lab_take_pair",
+        "Compare two local take-* material runs offline and write a new comparison.",
+        {"a": TEXT, "b": TEXT},
+        "a b",
         True,
     ),
     tool(
@@ -596,6 +623,22 @@ class Server:
             return self.client().experiment(
                 a["plan"], root() / "out" / ("experiment-" + uuid.uuid4().hex[:14])
             )
+        if name in ("lab_take", "lab_take_check", "lab_take_replay", "lab_take_pair"):
+            from .takes import dispatch, output
+
+            def take_folder(key):
+                if not isinstance(key, str) or not key.startswith("take-"):
+                    raise ValueError("Expected a local take-* recording name")
+                return local_folder(root() / "out", key)
+
+            fields = dict(a)
+            if name == "lab_take_replay":
+                fields["folder"] = take_folder(fields.pop("run"))
+            if name == "lab_take_pair":
+                fields = dict(a=take_folder(a["a"]), b=take_folder(a["b"]), out=output())
+            if "plan" in fields and not isinstance(fields["plan"], dict):
+                raise ValueError("Expected an inline take plan")
+            return dispatch(name.removeprefix("lab_take_") if name != "lab_take" else "run", fields, self.client)
         if name == "lab_prop_timeline":
             from .prop_timeline import capture
 
@@ -880,7 +923,7 @@ class Server:
                         {"type": "image", "mimeType": "image/png", "data": image}
                     )
                 failed_step = (
-                    tool in ("lab_step", "lab_experiment")
+                    tool in ("lab_step", "lab_experiment") or tool.startswith("lab_take")
                     or (tool == "lab_command" and params["arguments"].get("op") == "step")
                 ) and output.get("ok") is False
                 result = {"content": blocks, "isError": failed_step}

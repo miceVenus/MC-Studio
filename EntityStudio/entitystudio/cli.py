@@ -19,10 +19,11 @@ def command(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     review_cli.register(sub)
     motion_check.register(sub)
-    from . import benchmark, combat_trace, combat_view
+    from . import benchmark, combat_trace, combat_view, material_cli
 
     combat_view.register(sub)
     combat_trace.register(sub)
+    material_cli.register(sub)
     benchmark.register(sub)
     asset_cli.register(sub)
     sub.add_parser("list", help="List source entities and revisions")
@@ -132,6 +133,8 @@ def command(argv=None):
     build.add_argument("--online", action="store_true")
     a = p.parse_args(argv)
     op = a.command
+    if op in material_cli.COMMANDS:
+        return material_cli.execute(a, argv)
     if op == "benchmark":
         return benchmark.execute(a)
     if op == "combat-view":

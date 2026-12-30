@@ -25,7 +25,8 @@ final class LayoutArea {
     }
     static JsonObject capabilities(JsonObject config) {
         return obj("installed",enabled(config),"version",1,"spaces",List.of("structure","world"),
-                "actions",List.of("begin","next","status","retry","reset","inspect","check"),
+                "actions",List.of("begin","next","status","retry","reset","inspect","check","fixture"),
+                "rangeProbe",1,"materialFixture",1,
                 "guarded",true,"maxReviewCells",ReviewBlocks.LIMIT,"maxReviewParts",64,
                 "limits",obj("maxParts",MAX_PARTS,"maxRecords",MAX_RECORDS,"entities","ignored",
                 "placement","translation","world","disposable","enable","start --extended"));
@@ -54,14 +55,39 @@ final class LayoutArea {
                 job.advance(integer(args,"batch",1,16,4));
             }
             case "reset" -> {
+                check(lab.take==null,"Disarm the take before restoring its layout");
                 job.beginRestore();
                 job.advance(integer(args,"batch",1,16,4));
+            }
+            case "fixture" -> {
+                var pos=xyz(args,"worldPos",30000000);
+                confirmRange(args,Set.of(BlockPos.containing(pos),BlockPos.containing(pos).above()));
+                check(lab.take==null && lab.observer.isSpectator()
+                        && "benchmark".equals(opt(WorldSetup.config(lab.bridge),"preset","")),
+                        "Use an idle benchmark spectator for a layout fixture");
+                return lab.spawn(obj("id",label(args,"id"),"type",opt(args,"type","minecraft:sheep"),
+                        "ai",false,"livingOnly",true,
+                        "yaw",num(args,"yaw",-360,360,0)),pos);
             }
             case "inspect" -> {return job.inspect(vector(args,"pos",30000000));}
             default -> throw new IllegalArgumentException("Unknown layout action");
         }
         if (job.state.equals("restored")) active=null;
         return job.status();
+    }
+    void confirmRange(JsonObject a,Set<BlockPos> cells) {
+        var job=active;
+        check(job!=null && job.id.equals(str(a,"instanceId")) && job.state.equals("complete")
+                && job.level==lab.level && !job.translated && job.guard==null && job.policy.equals("loaded")
+                && job.hash.equals(job.revision),"Expected a complete original layout in loaded chunks");
+        job.checkIdentity(a);
+        if(!cells.isEmpty()){
+            var remaining=new HashSet<>(cells);
+            for(var part:job.backups)for(var saved:part)remaining.remove(saved.position);
+            check(remaining.isEmpty(),"Position outside backed-up layout footprint");
+            for(var p:cells)check(job.level.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4)!=null,
+                    "Range chunk not loaded at "+p);
+        }
     }
     private record Backup(BlockPos position, BlockState state, CompoundTag nbt) {}
     private record Part(JsonObject spec,BlockPos origin,BlockPos size,Path path) {}

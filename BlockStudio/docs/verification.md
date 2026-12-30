@@ -1,5 +1,56 @@
 # BlockStudio 验证记录
 
+## 0.7.0 · 掩体、动态建墙和遮挡核验
+
+任务 04 的离线部分在 Windows、Python 3.14.5 下验证。基于 MC Studio `7177b83` 的工作区，代码在 `blockstudio/arena*.py` 和 `blockstudio/view/`。[样例](../examples/refraction_arena.json)补全默认值后的修订为 `9a92adc26a90c167eff3622446423677ee71601ade008aa95945e927fb7df64c`。复现场景、参数和回读字段见[掩体试验场](arena.md)。
+
+`python -m unittest discover -s tests` 共 181 项，180 项通过，1 项依赖 `BLOCKSTUDIO_TEST_SESSION` 的 NeoForge 放置测试未启用。包含 22 项掩体测试。MC Studio 的 11 项入口测试通过。另从统一 CLI 和 MCP 测试采样、导出、校验、比较与动态墙时刻核验。浏览器检查了时间轴、留缝、轨迹显隐和窄屏布局。
+
+| 检查 | 观察结果 |
+| --- | --- |
+| 三份 NBT 与两份补丁 | 空场显式清空 12 格。3 × 4 石墙截断于 `(0.5, 66.576939502, 10)`，首格为 `(0, 66, 10)`，来源 `@cover_007`。空场和中央一格竖缝均通过玩家平面，首次碰撞是玩家后方地板 `(0, 63, 27)`。插墙再清空后逐格复原 |
+| 模拟回读 | `out/lab/report.json` 中正常样本通过。提前一刻建墙，首个错误为第 84 刻的 `(-1, 64, 10)`，节点 `@cover_000`。缺第 85 刻时为 `unverified` |
+| 原版离线碰撞 | Java 21 在内存中按导出的 NBT 重建空场、实墙、留缝、插墙、清空五种状态。逐格核对写入范围，分别检查光轴和中心视线，全部通过。详见 `out/native/report.json` |
+| WorldStudio | 三份 WEB 包都能生成并复读放置计划。另在四个朝向各检验四种场地，WorldStudio 共测 96 条射线。BlockStudio 核对其中 16 条光轴，首格全部一致，端点最大误差小于 0.000000008 格。12 个静态用例通过，4 个动态用例仅确认初始场地，时序仍待核验 |
+
+前两项可单独运行。后两项可在合并仓库的 BlockStudio 目录复跑。PowerShell 环境变量 `NEOFORM_CACHE` 指向本机已有的 1.21.1 NeoForm 运行缓存，`JDK21_HOME` 指向本机 JDK 21。
+
+```powershell
+python -m examples.arena_lab -o out/lab
+python -m blockstudio arena verify out/lab/pack --enforce
+$env:PYTHONPATH = (Get-Location).Path + ";" + (Resolve-Path -LiteralPath "..").Path
+python examples/arena_vanilla.py out/lab/pack --cache $env:NEOFORM_CACHE --jdk $env:JDK21_HOME -o out/native
+python -m WorldStudio.arena_lab ../examples/arena.json --cover examples/refraction_arena.json --cache $env:NEOFORM_CACHE --jdk $env:JDK21_HOME -o out/terrain
+python examples/arena_world.py out/terrain
+python -m blockstudio arena sample out/terrain/0/cover.json --variant wall --placement out/terrain/0/wall/placement.json --ticks 96
+python -m blockstudio arena compare out/terrain/0/wall/cover.json out/terrain/0/wall/report.json --enforce
+```
+
+### WorldStudio 05 动态墙联调
+
+[复核脚本](../examples/arena_dynamic.py)读取解压后的 WorldStudio 05 交接目录。使用其已平移的配方与原始 NBT 补丁。放置修订为 `2ef3fae18658210ec92b65699a86316189a501dee792a7266473f60e5fe5800d`。以下命令沿用上文的 PowerShell 环境，在 BlockStudio 目录执行。省略 `--cache` 和 `--jdk` 时使用 WorldStudio 的离线模拟几何。
+
+```powershell
+python examples/arena_dynamic.py ../work/world-arena-05 --cache $env:NEOFORM_CACHE --jdk $env:JDK21_HOME -o out/t4
+python -m blockstudio arena timing out/t4/case.json --placement out/t4/placement.json --snapshots out/t4/t84/index.json out/t4/t85/index.json out/t4/t86/index.json --enforce
+python -m blockstudio arena timing out/t4/case.json --readback out/t4/synthetic/late.json
+python -m blockstudio arena timing out/t4/case.json --readback out/t4/synthetic/missing.json
+```
+
+脚本复原 10,868 格完整布局。插墙改动 12 格，结果与完整墙布局逐格一致，清空后与初始布局一致。用 Java 21 和原版 1.21.1 碰撞探针验证两种方块状态。给模拟时钟分配第 84、85、86 刻时，光轴首格从玩家身后的 `[128,79,-133]` 变成墙上的 `[128,82,-150]`，后一刻保持。按延迟一刻的模拟记录检查，首错为第 85 刻的 `[127,80,-150]`，确认第 86 刻才出现完整墙。缺第 85 刻时无法确认。给离线正例加 `--require-server --enforce`，返回 `unverified` 和退出码 2。
+
+另用 GameBridge 提供的第一轮实机场地校准记录离线复查。空场、完整墙和留缝墙各 152 帧通过。动态场地首次采集在空槽预检处中止，重放该帧得到 `initial_verified=true`，时序检查正确报告缺少第 84、85、86 刻。仅有初态时不能判定动态墙生效时刻。固定光轴试验的结论仅适用于校准场景，宿主表现与伤害需独立核验。
+
+第二轮使用同一场地的 GameBridge 校准记录。施法起始世界刻为 1136。原始 `take.wall` 的补丁摘要、12 格世界坐标与交接包一致。模拟前写后回读发生在世界刻 1220，进入模拟的世界刻为 1221。BlockStudio 分别从 152 帧服务端记录和 3 份独立 WorldProbe 冻结快照复核，两份结果都确认第 85 刻生效，偏差为 0。统一 CLI 与 MCP 均以严格模式通过。试验结束后 10,868 格的回读与放置前逐格一致。
+
+| 技能刻 | 世界刻 | 插槽石头数 | 首个阻挡块 | GameBridge 记录的绘制变化像素 |
+| --- | --- | --- | --- | --- |
+| 84 | 1220 | 0 | 玩家身后地板 `[128,79,-133]` | 9,731 |
+| 85 | 1221 | 12 | 墙体 `[128,82,-150]` | 106 |
+| 86 | 1222 | 12 | 墙体 `[128,82,-150]` | 0 |
+
+本次校准中第 85 刻即发生几何截断，第 86 刻绘制变化像素归零。这个指标统计光束绘制带来的颜色变化，无法单独确定变化像素位于墙的哪一侧。未对实际宿主技能做出结论。
+
 ## 0.6.0 · 实走验收、失败取证和回归
 
 Windows 本机运行 `python -m unittest discover -s tests`，159 项中 158 项通过，1 项依赖 `BLOCKSTUDIO_TEST_SESSION` 的独立 NeoForge 放置测试未启用。15 项实走专项测试覆盖纯步行的按键与事件计数、视角、遮挡、追逐、清理、取证、回执复核和跨版本比较。MC Studio 的 8 项统一入口测试通过。

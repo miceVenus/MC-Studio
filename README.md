@@ -8,8 +8,8 @@ MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工�
 
 | 模块 | 统一命令 | 负责的工作 |
 | --- | --- | --- |
-| [PropStudio](PropStudio/README.md) | `mcstudio prop` | 材质族、自定义方块、交互家具、短动画与 NeoForge 导出 |
 | [BlockStudio](BlockStudio/README.md) | `mcstudio block` | 建筑、关卡、结构 NBT、路径和承重标记 |
+| [PropStudio](PropStudio/README.md) | `mcstudio prop` | 材质族、自定义方块、交互家具、短动画与 NeoForge 导出 |
 | [EntityStudio](EntityStudio/README.md) | `mcstudio entity` | 模型、骨骼、动作、技能事件与挂点 |
 | [VFXStudio](VFXStudio/README.md) | `mcstudio vfx` | 时间轴、拖尾、几何预警、Photon 工程和 Java 播放器 |
 | [WorldStudio](WorldStudio/README.md) | `mcstudio world` | 地形、有限地图、选址、分区检查和实机回读对比 |
@@ -24,10 +24,13 @@ MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工�
 python -m pip install -e .
 mcstudio doctor
 mcstudio guide
+mcstudio guide combat
 mcstudio demo work/crab
 ```
 
 水晶螃蟹示例可以离线运行。打开 `work/crab/report.json`，查看第 16 tick 的攻击预警和第 24 tick 的命中是否对齐。打开 `work/crab/out/site/plan.html`，查看场地、地形和流光路径。再次运行时请换一个新目录。
+
+用 [战斗时间轴与组件](docs/combat.md) 把动作、特效与判定绑定到共享事件。运行 `mcstudio --root work/crab combat sample examples/combat/refraction.json --around fire --output out/refraction` 可查看开火前后同机位的离线示意图和逐帧 JSON。
 
 只想看看编辑器，可以直接用支持 WebGL 2 的浏览器打开源码中的 [特效时间轴](VFXStudio/index.html) 或 [地形预览](WorldStudio/index.html)。
 

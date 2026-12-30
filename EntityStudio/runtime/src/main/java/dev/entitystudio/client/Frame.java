@@ -1,6 +1,7 @@
 package dev.entitystudio.client;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 /** A fresh request for one draw. No entity or model is retained by the host callback. */
 public final class Frame {
@@ -12,6 +13,22 @@ public final class Frame {
     Float flip;
     Integer light;
     boolean glow=true,full,throttle;
+    /** Called only after the base mesh has been submitted. A null clip means automatic motion. */
+    public record Draw(int lod, String clip, Double poseTick, int packedLight, boolean reused) {}
+    private Consumer<Draw> listener;
+    private boolean reused;
+    private double cachedTick;
+    public Frame onBaseDraw(Consumer<Draw> listener) {
+        this.listener=Objects.requireNonNull(listener);
+        return this;
+    }
+    void reusePose(double time) {reused=true;cachedTick=time;}
+    void submitted(int lod,int light) {
+        if(listener==null)return;
+        var callback=listener;
+        listener=null;
+        callback.accept(new Draw(lod,clip,clip==null?null:Double.valueOf(reused?cachedTick:tick),light,reused));
+    }
     Frame(Set<String> bones,Set<String> clips,Map<String,List<String>> groups) {
         this.bones=bones;this.clips=clips;this.groups=groups;
     }

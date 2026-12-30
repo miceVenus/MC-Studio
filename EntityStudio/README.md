@@ -6,7 +6,7 @@
 
 用 Python SDK 或命令行为 Minecraft Java 1.21.1 / NeoForge 21.1.268 设计实体。编辑骨骼、模型、纹理和动画，在本地检查玩家视角与判定范围，再导出独立 Mod 或嵌入宿主工程的 Java 运行时。
 
-[移动攻击联合检查](TRACE.md) · [第一人称检查与性能](COMBAT.md) · [共享运行时与 LOD](SHARED.md) · [程序化动作](PROCEDURAL.md) · [运行时导出](RUNTIME.md) · [接口约定](entitystudio/handoff.md)
+[四距离对照、像素材质与联合采样](MATERIALS.md) · [移动攻击联合检查](TRACE.md) · [第一人称检查与性能](COMBAT.md) · [共享运行时与 LOD](SHARED.md) · [程序化动作](PROCEDURAL.md) · [运行时导出](RUNTIME.md) · [接口约定](entitystudio/handoff.md)
 
 ## 从水晶螃蟹开始
 
@@ -21,6 +21,17 @@ python -m venv .venv
 ```
 
 打开 `out/crystal_crab/index.html` 查看三维模型，或使用 `combat-view` 输出的报告路径检查贴近战斗时的遮挡。样例源文件在 [entities/crystal_crab.json](entities/crystal_crab.json)。[混合动画配置](examples/crab_motion.json) 可以传给 `preview crystal_crab --motion examples/crab_motion.json`。
+
+要检查远处的细节和运动闪烁，可以先跑公开的水晶螃蟹材质样例。以下命令在已安装 EntityStudio 的环境中执行，输出目录需为新路径。
+
+```powershell
+python examples/material_trial.py --out out/trial
+python -m entitystudio distance-review --source out/trial/A.json --variant out/trial/B.png --plan examples/distance_trial.json --recipes out/trial/recipes.json --out out/paired
+```
+
+打开 `out/paired/index.html` 同步查看 5、15、30、60 格下的 A/B 原图、叠图和差异。Agent 可以先读 `summary.json`，再从问题帧反查骨骼、面与源贴图坐标。[操作指南](MATERIALS.md) 还包括 `material-audit`、`material-samples` 和 `joint-pose`，以及如何接入共享时间轴和外部观测。
+
+接入固定试验场时，用 [arena-handoff](ARENA.md) 读取 WorldStudio 的放置记录和 MC Studio 的共享时钟。它会逐刻导出口器世界坐标，沿用四个机位，单列 60 格的 WebGL 提交记录和客户端 LOD 回读。
 
 新建和导入的实体保存在 `entities/`。为了避免误传内嵌贴图，Git 默认只跟踪随仓库提供的示例。请为自己的模型单独备份或纳入项目版本管理。
 

@@ -47,6 +47,7 @@ async function boot(){
  }`);
  shader(gl.FRAGMENT_SHADER,`#version 300 es
  precision highp float;
+ precision highp int;
  uniform sampler2D tex,emit;
  uniform vec3 eye;
  uniform float ids,mannequin;
@@ -80,6 +81,11 @@ async function boot(){
    if(mannequin<.5 && albedo.a<.1)discard;
    if(ids>.5){
      int k=mannequin>.5?0:face;
+     if(ids>1.5){
+       ivec2 extent=textureSize(tex,0);
+       ivec2 p=clamp(ivec2(floor(uv*vec2(extent))),ivec2(0),extent-1);
+       k=p.x|(p.y<<12);
+     }
      color=vec4(vec3(k&255,(k>>8)&255,(k>>16)&255)/255.,1.);return;
    }
    vec3 base=mannequin>.5?vec3(.69,.80,.82)*mannequin:albedo.rgb;

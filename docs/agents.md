@@ -1,6 +1,20 @@
 # Agent 调用指南
 
-[返回总览](../README.md) · [创作到验收](acceptance.md)
+[返回总览](../README.md) · [创作到验收](acceptance.md) · [战斗时间轴与组件](combat.md)
+
+## 在干净工作区复跑联调
+
+先执行 `mcstudio init lab`，再从 `lab` 目录运行命令，或用 `mcstudio --root lab mcp --guide`。仅启用部分模块时，按实际需要加入 `world`、`entity`、`combat`、`battle`、`prop`。每次输出使用新路径。
+
+| 目标 | 调用顺序 |
+| --- | --- |
+| 时钟与机位 | `world_arena` → `combat_export` → `entity_arena_handoff`。按最后一项指南的 `prerequisites` 设置前两项。螃蟹样例默认只取姿态 |
+| 弹幕与光束 | `battle_barrage` 默认编译，传 `action=sample` 和 `ticks` 取样。`vfx_beam` 传 `{"options":{"describe":true}}` 读取参数。两轨联合运行见 `mcstudio guide linked` |
+| 模型与材质 | `entity_joint_pose`、`entity_material_audit`、`entity_distance_review` 各自有可直接调用的样例。多距离出图需要浏览器 |
+| 机关与遮挡 | `mcstudio guide cover_timing` 给出初始化、时钟导出和采样三次调用。时间轴中的预测不计入实测命中 |
+| 真实记录复核 | `lab_range_review` 只接受已有的试验场包和可选录制目录。实际运行游戏仍用 GameBridge 原生命令 |
+
+`guide` 中的 `example` 是示例参数，`inputTemplate` 是从 schema 提取的待填写结构。调用前需将尖括号占位符替换为工程值。需要新建目录、浏览器或录制文件的条件见对应工具文档。
 
 ## 先查能力和参数
 
@@ -13,6 +27,13 @@ mcstudio guide drawer --modules prop
 mcstudio guide prop_extract --modules prop
 mcstudio guide prop_timeline --modules bridge
 mcstudio guide entity_check
+mcstudio guide combat
+mcstudio guide combat_sample
+mcstudio guide linked
+mcstudio guide battle_barrage
+mcstudio guide entity_arena_handoff
+mcstudio guide cover_timing
+mcstudio guide lab_range_review
 mcstudio guide fixtures
 mcstudio guide player --modules vfx
 ```

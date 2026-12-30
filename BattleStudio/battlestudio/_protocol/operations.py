@@ -49,6 +49,7 @@ FIELDS = {
     ),
     "photo": ("name", "frames frame observer timeoutFrames sync waitFor terrain"),
     "trace": ("", "name every stop captureEvents captureLimit"),
+    "take_probe": ("action cast", "id kind fixture last wallAt wall moves variant warning fire reset stop fade enabled range"),
     "prop_timeline": ("plugin action", "pos worldPos"),
     "events": ("", "after limit event"),
     "plugin": ("plugin action", "*"),
@@ -95,6 +96,7 @@ LAYOUTS = {
     "check": ("session dimension seed cells", ""),
     "status": ("", ""),
     "inspect": (LAYOUT_KEY + " pos", ""),
+    "fixture": (LAYOUT_KEY + " id worldPos", "yaw type"),
     **{k: (LAYOUT_KEY, "batch") for k in ("next", "retry", "reset")},
 }
 STUDIO = {
@@ -217,6 +219,22 @@ def check_fields(op, args):
         raise ValueError(
             "interact expects a block pos (face) or entity target (offhand)"
         )
+    if op == "take_probe":
+        action = args["action"]
+        if action not in ("arm", "status", "toggle", "stop"):
+            raise ValueError("take_probe expects arm, status, toggle or stop")
+        if not isinstance(args["cast"], str) or not re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}", args["cast"]):
+            raise ValueError("Expected a short cast id")
+        if action == "arm":
+            if not args.get("id") or args.get("kind") not in ("combat", "material", "performance"):
+                raise ValueError("take_probe arm needs id and kind")
+            if type(args.get("fixture", False)) is not bool:
+                raise ValueError("fixture must be boolean")
+        elif action == "toggle":
+            if args.keys() != {"action", "cast", "enabled"} or type(args["enabled"]) is not bool:
+                raise ValueError("toggle needs only a cast and enabled boolean")
+        elif len(args) != 2:
+            raise ValueError("take_probe status and stop need only a cast")
     if op == "prop_timeline":
         action = args["action"]
         if action not in ("start", "read", "stop"):

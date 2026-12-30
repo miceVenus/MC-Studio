@@ -220,8 +220,9 @@ function draw(){
    const mode=fixed?.framing||$('framing').value;
    const camera=fixed?.camera||(mode==='fixed'?locked:null);
    if(camera){yaw=camera.yaw;pitch=camera.pitch}
-   const eye=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
-   const right=[Math.cos(yaw),0,-Math.sin(yaw)],up=[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
+   const eye=camera?.basis?.[2]??[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+   const right=camera?.basis?.[0]??[Math.cos(yaw),0,-Math.sin(yaw)];
+   const up=camera?.basis?.[1]??[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
    const strike=!!clock.hit,tune=clock.rage?d.boss.rage:attack;
    const forecast=$('circle').checked&&strike&&t>=clock.warn&&t<=clock.hit+6;
    const mannequin=$('player').checked;
@@ -247,16 +248,30 @@ function draw(){
    const dist=camera?.dist??stageSpan*3.55;
    if(!fixed&&mode==='fixed'&&!locked)locked={yaw,pitch,focus,zoom,dist};
    const projection=v=>{
-      const offset=add(v,scale(focus,-1)),m=zoom*h*.5/Math.max(.02,1-dot(offset,eye)/dist);
+      const offset=add(v,scale(focus,-1)),m=zoom*h*.5/Math.max(camera?.near?camera.near/dist:.02,1-dot(offset,eye)/dist);
       return [w*.5+dot(offset,right)*m,h*.5-dot(offset,up)*m]
    };
    mat('view',[0,1,2].flatMap(i=>[right[i],up[i],eye[i]]));v3('focus',focus);v3('eye',eye);
    f('nearClip',camera?.near||0);
    f('zoom',zoom);f('dist',dist);f('aspect',aspect);f('night',$('dark').checked?1:0);f('radius',tune.radius*16);
    f('phase',forecast&&!clock.volume?Math.min(1,(t-clock.warn)/Math.max(1,clock.hit-clock.warn)):-1);
+   const lod=fixed?.lod;
+   let submitted=null;
    function scene(ids){
+      const stats=!ids&&fixed?.measureDraw?{level:lod??0,calls:0,boxes:0,baseFaces:0}:null;
+      let lastBox=-1;
+      function submit(first,count){
+         gl.drawArrays(gl.TRIANGLES,first,count);
+         if(!stats)return;
+         // Count the actual model ranges, excluding the floor, reference player and ID passes.
+         const start=Math.floor((first-6)/36),end=Math.floor((first+count-7)/36);
+         stats.calls++;
+         stats.baseFaces+=count/6;
+         stats.boxes+=end-start+(start!==lastBox?1:0);
+         lastBox=end;
+      }
       gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      mat('basis',identity);v3('translation',base.p);f('ground',1);f('ids',ids?1:0);f('mannequin',0);
+      mat('basis',identity);v3('translation',base.p);f('ground',1);f('ids',Number(ids));f('mannequin',0);
       // The floor is a visual aid. It never hides below-ground geometry while inspecting a model.
       if(!ids&&pitch>0){gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,6);gl.depthMask(true)}
       f('ground',0);
@@ -264,7 +279,20 @@ function draw(){
          if(!part.count)continue;
          const pose=world.get(part.name);
          mat('basis',pose.m);v3('translation',pose.p);f('highlight',selected===part.name?1:0);
-         gl.drawArrays(gl.TRIANGLES,part.first,part.count)
+         if(lod==null){submit(part.first,part.count);continue}
+         // Keep original vertex indices in all three passes so IDs survive LOD changes.
+         let first=part.first;
+         for(let v=first;v<part.first+part.count;v+=6){
+            const face=v/6-1;
+            if(d.visual.pieces[Math.floor(face/6)].faces[lod]&(1<<(face%6)))continue;
+            if(v>first)submit(first,v-first);
+            first=v+6;
+         }
+         if(first<part.first+part.count)submit(first,part.first+part.count-first)
+      }
+      if(stats){
+         if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('WebGL draw failed');
+         submitted=stats;
       }
       if(mannequin){
          mat('basis',axes([0,yaw*180/Math.PI-20,0]).flat());v3('translation',personPos);f('highlight',0);
@@ -275,7 +303,7 @@ function draw(){
       }
    }
    scene(false);
-   renderIds=(x=0,y=0,width=w,height=h)=>{
+   renderIds=(x=0,y=0,width=w,height=h,mode=1)=>{
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
       try{
          if(fw!==w||fh!==h){
@@ -286,7 +314,7 @@ function draw(){
             if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Cannot allocate object buffers');
             fw=w;fh=h
          }
-         gl.disable(gl.BLEND);gl.disable(gl.DITHER);scene(true);
+         gl.disable(gl.BLEND);gl.disable(gl.DITHER);scene(mode);
          const pixels=new Uint8Array(width*height*4);
          gl.readPixels(x,y,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
          return pixels
@@ -416,7 +444,7 @@ function draw(){
    $('picked').textContent=picked?picked.material+'  ·  '+picked.path:'';
    readout();
    latest={clip,framing:mode,motion:clip==='__motion'?d.motion[Math.floor(t)]:null,tick:t,poseTick:time,stage:clock.rage?2:1,sockets:coords,events:clock.events.filter(e=>e.tick===t),
-           camera:{yaw,pitch,focus,zoom,dist},width:w,height:h,revision:d.revision};
+           camera:{yaw,pitch,focus,zoom,dist},width:w,height:h,revision:d.revision,submitted};
    dirty=false;
 }
 function pick(x,y){
@@ -429,7 +457,7 @@ function image(ids=false){
    const off=document.createElement('canvas');off.width=cv.width;off.height=cv.height;
    const g=off.getContext('2d'),w=off.width,h=off.height;
    if(ids){
-      const raw=renderIds(),frame=g.createImageData(w,h);
+      const raw=renderIds(0,0,w,h,Number(ids)),frame=g.createImageData(w,h);
       for(let row=0;row<h;row++)frame.data.set(raw.subarray(row*w*4,(row+1)*w*4),(h-row-1)*w*4);
       g.putImageData(frame,0,0)
    }else{
@@ -452,7 +480,7 @@ function render(opts){
       if(value&&$(k).value!==value)throw Error('Unknown '+k+' '+value)
    }
    draw();
-   return {pose:latest,png:image(),ids:opts.ids?image(true):null,faces:opts.faces?faces:null}
+   return {pose:latest,png:image(),ids:opts.ids?image(true):null,uv:opts.uv?image(2):null,faces:opts.faces?faces:null}
 }
 $('save').onclick=()=>{
    draw();const a=document.createElement('a');a.href=image();a.download=d.id.split(':')[1]+'-'+clip+'-'+Math.floor(t)+'.png';a.click()

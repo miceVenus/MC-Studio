@@ -21,6 +21,7 @@ final class Lab {
     Arena arena;
     final Travel travel;
     final Trace trace;
+    TakeProbe take;
     final GridSampler grid;
     final LayoutArea layout;
     Players players;
@@ -87,10 +88,16 @@ final class Lab {
     }
     void beforeStep() {
         trace.inputTick=true;
-        try {players.tick();}
+        try {
+            if(take!=null)take.update(true);
+            players.tick();
+        }
         finally {trace.inputTick=false;}
     }
-    void afterStep() {trace.sample();}
+    void afterStep() {
+        if(take!=null)take.update(false);
+        trace.sample();
+    }
     long time() {return level.getGameTime()-originTime;}
     String key(Entity who) {
         if (who==null) return "";
@@ -183,13 +190,13 @@ final class Lab {
         return map;
     }
 
-    private JsonObject spawn(JsonObject a) {
+    JsonObject spawn(JsonObject a,Vec3 where) {
         String id=newId(a);
-        var where=pos(a,"pos");
         var kind=BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(str(a,"type")))
                 .orElseThrow(()->new IllegalArgumentException("Unknown entity type"));
         Entity e=kind.create(level);
         check(e!=null && !(e instanceof ServerPlayer),"Cannot create type");
+        check(!flag(a,"livingOnly",false) || e instanceof LivingEntity,"Expected a living layout subject");
         move(e,where,a);
         if (e instanceof Mob m) {
             m.setPersistenceRequired();
@@ -263,7 +270,7 @@ final class Lab {
         return switch(op) {
             case "help" -> obj("operations",List.of("status","reset","freeze","step","speed","resume","time","weather","profile_frames",
                 "spawn","player","act","move","modify","remove","hurt","inspect","list","attach","plugin",
-                "block","region","camera","photo","trace","events","prop_timeline","save","stop","grid","layout",
+                "block","region","camera","photo","trace","events","take_probe","prop_timeline","save","stop","grid","layout",
                 "dimension","teleport","control","input","observe","stimulus"));
             case "control","stimulus" -> travel.control(op,a);
             case "grid" -> grid.command(a);
@@ -294,7 +301,7 @@ final class Lab {
             }
             case "save" -> obj("saved",server.saveEverything(true,true,true),"tick",time());
             case "block","region" -> arena.command(op,a);
-            case "spawn" -> spawn(a);
+            case "spawn" -> spawn(a,pos(a,"pos"));
             case "attach" -> {
                 String id=newId(a);
                 Entity e=level.getEntity(UUID.fromString(str(a,"uuid")));
@@ -345,6 +352,7 @@ final class Lab {
                 yield obj("applied",applied,"entity",describe(e));
             }
             case "plugin" -> plugin(a);
+            case "take_probe" -> TakeProbe.command(this,a);
             case "prop_timeline" -> {
                 var fn=bridge.propTimelines.get(str(a,"plugin"));
                 check(fn!=null,"Missing PropStudio timeline. Load a matching --lab or --timeline build.");

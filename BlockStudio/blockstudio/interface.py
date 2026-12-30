@@ -104,6 +104,7 @@ MANUAL = {
     "audit": "audit.md",
     "journey": "journey.md",
     "playtest": "playtest.md",
+    "arena": "arena.md",
 }
 
 
@@ -153,6 +154,7 @@ def guide_topic(topic=None):
                 "manual",
                 "analysis",
                 "web",
+                "arena",
                 "level",
                 "route_policy",
                 *table,
@@ -171,6 +173,26 @@ def guide_topic(topic=None):
         from .mcp import TOOLS
 
         return {"tools": TOOLS}
+    if topic == "arena":
+        from .arena import FORMAT, VARIANTS, arena_schema
+        from .arena_check import READBACK, SITE_REVIEW
+
+        return {
+            "manual": "manual.arena",
+            "format": FORMAT,
+            "schema": arena_schema(),
+            "readback": READBACK,
+            "site_review": SITE_REVIEW,
+            "timing": {
+                "scope": "wall_timing",
+                "offsets": [-1, 0, 1],
+                "inputs": [READBACK, "world-readback/1", "GameBridge ticks/<tick>/binding.json"],
+            },
+            "placement": ["web-placement/1", "world-arena-placement/1"],
+            "variants": list(VARIANTS),
+            "commands": [k for k in table if k.startswith("arena ")],
+            "example": {"id": "lab:cover", "origin": [-5, 63, -2], "rotation": 0, "ticks": [84, 85, 96]},
+        }
     if topic == "web":
         from .web_markers import KINDS
 

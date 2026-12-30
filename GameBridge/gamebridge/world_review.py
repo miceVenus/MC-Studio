@@ -9,6 +9,7 @@ import shutil
 import uuid
 from pathlib import Path
 
+from ._shared import arena
 from .client import Bridge, read, write
 from .layout import identity
 from .review_plan import plan_source, require, vector
@@ -96,8 +97,7 @@ def enter(bridge, info):
 
 
 def aim(camera):
-    x, y, z = [a - b for a, b in zip(camera["target"], camera["eye"])]
-    return {"yaw": math.degrees(math.atan2(-x, z)), "pitch": -math.degrees(math.atan2(y, math.hypot(x, z)))}
+    return arena.angles(camera["eye"], camera["target"], digits=None)
 
 
 def position(bridge, info, camera):

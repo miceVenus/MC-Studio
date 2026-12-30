@@ -16,6 +16,7 @@ function getBounds() {
     if(directions.every(([x,y,z])=>at(p[0]+x,p[1]+y,p[2]+z))) continue;
     vertices.push(p[0]+.5,p[1]+.5,p[2]+.5);
   }
+  if(data.trace?.beam)for(const line of Object.values(data.trace))for(const p of line)vertices.push(...p);
   bounds=vertices;
 }
 function fitted(right,up,aspect) {
@@ -147,10 +148,13 @@ function pick(x,y,through) {
   inspect(hit?.index,hit?.normal);
 }
 let trail;
+const arenaLines=[["boss","#6b56b4"],["sight","#1b5362"],["beam","#f05c2c"],["shift","#008374"]];
+const walkLines=[["previous","#a288ee"],["planned","#ffbe56"],["actor","#ee6385"],["walked","#40f5d6"]];
+if(data.trace?.beam && query.has("embed"))$("identity").style.visibility="hidden";
 function drawTrail(){
   if(!trail){
     trail=document.createElement("canvas");
-    trail.id="playtest-trail";
+    trail.id=data.trace.beam?"arena-trail":"playtest-trail";
     trail.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
     canvas.after(trail);
     window.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="t")trail.hidden=!trail.hidden;});
@@ -158,21 +162,26 @@ function drawTrail(){
   const w=trail.width=canvas.width,h=trail.height=canvas.height;
   const ctx=trail.getContext("2d"),scale=w/canvas.clientWidth;
   ctx.lineJoin="round";ctx.lineCap="round";
-  for(const [key,color] of [["previous","#a288ee"],["planned","#ffbe56"],["actor","#ee6385"],["walked","#40f5d6"]]){
+  const arena=!!data.trace.beam;
+  for(const [key,color] of arena?arenaLines:walkLines){
     if(!data.trace[key]?.length)continue;
+    if(arena && query.has("unlocked") && key!=="shift")continue;
     ctx.lineWidth=(key==="previous"?6:3)*scale;
     let end;
     ctx.beginPath();ctx.strokeStyle=color;
-    ctx.setLineDash(key==="planned"?[6*scale,5*scale]:[]);
+    ctx.setLineDash(["planned","sight","shift","boss"].includes(key)?[6*scale,5*scale]:[]);
     for(const p of data.trace[key]){
-      const q=current.project(add(p,[0,.12,0]));
+      const q=current.project(arena?p:add(p,[0,.12,0]));
       if(!q || p[1]>cap+1 || p.some((x,i)=>x<0||x>data.size[i])){end=null;continue;}
       const at=[(1+q[0])*w*.5,(1-q[1])*h*.5];
+      if(arena){
+        ctx.save();ctx.fillStyle=color;ctx.fillRect(at[0]-3*scale,at[1]-3*scale,6*scale,6*scale);ctx.restore();
+      }
       if(end)ctx.lineTo(...at);else ctx.moveTo(...at);
       end=at;
     }
     ctx.stroke();
-    if(end&&key==="walked"){
+    if(end&&(key==="walked"||key==="beam")){
       ctx.beginPath();ctx.arc(...end,6*scale,0,2*Math.PI);
       ctx.fillStyle=data.trace.failed?"#ff4c47":color;ctx.fill();
       ctx.strokeStyle="#fff";ctx.lineWidth=1.5*scale;ctx.stroke();

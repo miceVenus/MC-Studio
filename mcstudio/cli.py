@@ -75,9 +75,9 @@ def block():
     return native("block", sys.argv[1:])
 
 
-
 def prop():
     return native("prop", sys.argv[1:])
+
 
 def entity():
     return native("entity", sys.argv[1:])
@@ -91,18 +91,20 @@ def bridge():
     return native("bridge", sys.argv[1:])
 
 
-def main(argv=None):
-    from . import assets
+def main(argv=None, *, adapters=None):
+    from . import assets, combat
 
     parser = argparse.ArgumentParser(prog="mcstudio", description="One workspace for Minecraft tools")
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
-    parser.add_argument("--root", type=Path, help="Data directory for native commands, assets or MCP")
+    parser.add_argument("--root", type=Path, help="Data directory for native commands, combat, assets or MCP")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="List the Studio modules")
     assets.parser(sub)
+    combat.parser(sub)
+    scopes = [*MODULES, "combat"]
     guide = sub.add_parser("guide", help="Discover workflows, tool schemas and examples offline")
     guide.add_argument("topic", nargs="?", default="")
-    guide.add_argument("--modules", nargs="+", choices=MODULES, default=list(MODULES))
+    guide.add_argument("--modules", nargs="+", choices=scopes)
     diagnostics = sub.add_parser(
         "doctor", help="Check dependencies, examples, browser drivers and Java tools"
     )
@@ -115,7 +117,7 @@ def main(argv=None):
     server = sub.add_parser("mcp", help="Serve selected tools over MCP stdio")
     server.add_argument("--root", type=Path, default=argparse.SUPPRESS, help="Existing data directory")
     server.add_argument("--name", default="lab", help="GameBridge session name")
-    server.add_argument("--modules", nargs="+", choices=MODULES)
+    server.add_argument("--modules", nargs="+", choices=scopes)
     server.add_argument(
         "--guide",
         action=argparse.BooleanOptionalAction,
@@ -139,11 +141,18 @@ def main(argv=None):
 
             include = args.modules is None if args.guide is None else args.guide
             return serve(
-                configure(args.root), args.name, args.modules or list(MODULES), include_guide=include
+                configure(args.root),
+                args.name,
+                args.modules or scopes,
+                include_guide=include,
+                adapters=adapters,
             )
-        if args.root is not None and cmd != "assets":
-            parser.error("--root applies to native commands, assets and mcp")
-        if cmd == "assets":
+        if args.root is not None and cmd not in ("assets", "combat"):
+            parser.error("--root applies to native commands, assets, combat and mcp")
+        if cmd == "combat":
+            configure()
+            result = combat.cli(args, adapters=adapters)
+        elif cmd == "assets":
             configure()
             result = assets.run(args)
         elif cmd == "list":
@@ -153,7 +162,8 @@ def main(argv=None):
             from .mcp import Server
 
             configure()
-            result = lookup(Server(Path.cwd(), "lab", args.modules), args.topic)
+            selected = args.modules or (["combat"] if args.topic.lower().startswith("combat") else scopes)
+            result = lookup(Server(Path.cwd(), "lab", selected), args.topic)
         elif cmd == "doctor":
             result = doctor(check_browser=args.check_browser)
         elif cmd == "init":

@@ -262,7 +262,7 @@ class Physics:
             "closest": closest,
         }
 
-    def ray(self, a, b, *, glass=True, ignore_target=True):
+    def ray(self, a, b, *, glass=True, ignore_target=True, hit_point=False):
         """Ray from exact continuous world-relative coordinates. DDA plus per-box intersection."""
         d = tuple(y - x for x, y in zip(a, b))
         p = list(map(math.floor, a))
@@ -299,6 +299,8 @@ class Physics:
                 break
             p[axis] += step[axis]
             next_t[axis] += delta[axis]
+        if first and hit_point:
+            first[1]["point"] = [a[i] + first[0] * d[i] for i in range(3)]
         return first[1] if first else None
 
     def block_light(self):

@@ -140,6 +140,15 @@ def analyze(rows, segment=1):
 
 
 def load(path):
+    if path.is_dir() and (path / "environment.json").is_file():
+        from .barrage_run import is_run
+        from .spec import load as read
+
+        if is_run(path):
+            bundle = read(path / "replay/manifest.json")
+            if all(item["synthetic"] for item in bundle.get("captures", [])):
+                return []
+            return analyze(bundle.get("events") or [])
     if path.is_file():
         files = [path]
     elif (path / "hashes.json").exists() and (path / "plan.json").exists():

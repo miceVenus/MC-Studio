@@ -115,7 +115,7 @@ def meaning(c, doc):
     return result
 
 
-def _review(root):
+def verify_manifest(root):
     root = Path(root).resolve()
     manifest = spec.load(root / "artifacts.json")
     spec.require(
@@ -142,6 +142,13 @@ def _review(root):
         "revision": revision,
         "replayRevision": manifest["replayRevision"],
     }
+    return proof, manifest, problem
+
+
+def _review(root):
+    root = Path(root).resolve()
+    proof, manifest, problem = verify_manifest(root)
+    errors = proof["errors"]
     if errors:
         return proof, {}
     deps = replay.check(root)
@@ -236,6 +243,10 @@ def first_change(a, b, prefix):
 
 
 def review(root, compare=None):
+    from .barrage_run import is_run, verify
+
+    if is_run(Path(root)):
+        return verify(Path(root), other=Path(compare) if compare else None)
     proof, left = _review(root)
     if compare and proof["ok"]:
         other, right = _review(compare)

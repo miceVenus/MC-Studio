@@ -28,7 +28,7 @@ worldstudio = "WorldStudio.__main__:run"
 
 [tool.setuptools]
 packages = [
-    "mcstudio", "mcstudio._assets", "mcstudio.assets", "studio_common", "VFXStudio", "WorldStudio",
+    "mcstudio", "mcstudio._assets", "mcstudio.assets", "mcstudio.combat", "studio_common", "VFXStudio", "WorldStudio",
     "WorldStudio.vanilla", "blockstudio", "blockstudio.manual", "entitystudio",
     "battlestudio", "battlestudio._protocol", "gamebridge", "propstudio",
 ]
@@ -54,7 +54,9 @@ entitystudio = ["*.html", "*.md", "*.js", "*.css", "java/*.java.in"]
 battlestudio = ["*.html"]
 "battlestudio._protocol" = ["LICENSE"]
 "mcstudio._assets" = [
-    "examples/reef.json",
+    "examples/reef.json", "examples/arena.json", "examples/vfx/helix.json", "examples/entity/*.json",
+    "BattleStudio/scenarios/refraction.json",
+    "examples/combat/*.json",
     "EntityStudio/entities/crystal_crab.json", "GameBridge/examples/expedition.yaml",
     "BattleStudio/scenarios/crystal_crab.json", "BattleStudio/scenarios/entity_timeline.json",
     "BattleStudio/scenarios/altar.markers.json", "BattleStudio/scenarios/altar.nbt",
@@ -69,7 +71,7 @@ battlestudio = ["*.html"]
     "EntityStudio/runtime/src/main/resources/META-INF/neoforge.mods.toml",
 ]
 studio_common = ["*.cjs", "*.js", "*.css"]
-VFXStudio = ["*.cjs", "*.js", "*.html", "*.css", "embed/*.java", "embed/USAGE.md", "qa/ReadPixels.java"]
+VFXStudio = ["*.cjs", "*.js", "*.html", "*.css", "embed/*.java", "embed/USAGE.md", "qa/*.java"]
 WorldStudio = ["*.js", "*.html", "*.css"]
 "WorldStudio.vanilla" = ["VanillaProbe.java"]
 

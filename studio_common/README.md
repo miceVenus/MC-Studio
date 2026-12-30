@@ -4,7 +4,13 @@
 
 | 文件 | 职责 |
 | --- | --- |
+| [`combat_clock.py`](combat_clock.py) | 事件求值、施法归属、编译窗口与导出摘要校验 |
+| [`evidence.py`](evidence.py) | 录制基准目录、相机尺寸、图片摘要与证据状态 |
+| [`arena.py`](arena.py) | 场地变换、相机角、掩体锚点和放置修订 |
+| [`neoforge.py`](neoforge.py) | Entity 与 Prop 的 Gradle 包装器、许可文件和构建模板 |
+| [`offline.py`](../mcstudio/offline.py) | 统一层的离线命令声明、工具参数、示例与工作区输入 |
 | [`atomic.py`](atomic.py) | 发布写好的文件和目录，处理 Windows 临时文件锁 |
+| [`rig.py`](rig.py) | EntityStudio 与 PropStudio 共用的骨骼变换、插值和父子矩阵合成。EntityStudio 独立包通过 `tools/sync_standalone.py` 同步 |
 | [`jdk.py`](jdk.py) | 查找 JDK 21，读取 `release` 确认版本 |
 | [`java_names.py`](java_names.py) | 校验 Java 包名的各段和保留字 |
 | `project.py`、`exchange.py` | 读取与校验 JSON、版本历史、文件摘要、依赖路径、离线打包 |

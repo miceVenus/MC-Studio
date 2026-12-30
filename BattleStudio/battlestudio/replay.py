@@ -213,6 +213,18 @@ def check(folder, *, client=None, status=None, current=None):
     if (folder / "replay").is_dir():
         folder = folder / "replay"
     doc = spec.load(folder / "manifest.json")
+    if doc.get("format") == "battlestudio.barrage/1":
+        from .barrage_run import verify
+
+        proof = verify(folder.parent, current=current)
+        return dict(
+            proof,
+            changes=proof["errors"],
+            suite=str(folder / "manifest.json"),
+            selection=doc["only"],
+            repeat=1,
+            record=None,
+        )
     spec.require(
         doc["format"] == "battlestudio.replay/1",
         "Unsupported replay manifest. Use an exported v1 bundle.",

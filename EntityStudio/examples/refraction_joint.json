@@ -1,0 +1,31 @@
+{
+  "format": "entitystudio.joint/1",
+  "identity": {
+    "scene": "studio-demo",
+    "skill": "example:refraction",
+    "actor": "fixture",
+    "cast": "demo-01",
+    "dimension": "minecraft:overworld",
+    "startGameTime": 6000
+  },
+  "events": {
+    "lock": 13, "volley1": 16, "volley2": 29, "volley3": 42, "volley4": 55, "volley5": 68,
+    "warn": 74, "fire": 96, "eligibleAgain": 109, "end": 119, "fadeEnd": 127, "transition": 138
+  },
+  "segments": [
+    {"clip": "prism", "markers": {"scatter": "volley1", "focus": "warn", "lance": "fire"}},
+    {"clip": "stunned", "start": "transition"}
+  ],
+  "windows": {
+    "warning": ["warn", "fire"],
+    "laser": ["fire", "end"],
+    "fade": ["end", "fadeEnd"]
+  },
+  "movement": [
+    {"tick": 0, "position": [0, 64, 0], "yaw": 0, "aim": [0, 65.62, 15]},
+    {"tick": 13, "position": [0, 64, 0], "yaw": 0, "aim": [0, 65.62, 15]},
+    {"tick": 74, "position": [0, 64, 0], "yaw": 0, "aim": [4, 65.62, 15]}
+  ],
+  "lock": {"event": "lock", "offset": [0, 3.52, 3.14], "range": 65},
+  "camera": {"eye": [0, 65.62, 8], "target": [0, 65.75, 0], "fov": 70}
+}

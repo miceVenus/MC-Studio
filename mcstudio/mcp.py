@@ -7,17 +7,21 @@ from studio_common import mcp
 from studio_common import mcp_transport as transport
 from studio_common.tool_help import argument_error, error_result
 
-from . import guide
+from . import combat, guide, offline
 from .workspace import MODULES
 
 
 class Server:
-    def __init__(self, root, name, modules, *, include_guide=False):
+    def __init__(self, root, name, modules, *, include_guide=False, adapters=None):
         self.root = root
         self.routes = {}
         self.tools = []
         self.schemas = {}
         selected = set(modules)
+        if "combat" in selected:
+            self.adapters = adapters
+            for tool in combat.TOOLS:
+                self.register(tool, "combat")
         if selected & {"bridge", "battle", "entity"}:
             from gamebridge.mcp import Server as BridgeServer
 
@@ -48,6 +52,9 @@ class Server:
                 self.projects[module] = import_module(MODULES[module][0]).Project
                 for tool in mcp.tools(module):
                     self.register(tool, module)
+        for key, op in offline.OPERATIONS.items():
+            if op.module in selected:
+                self.register(op.tool(key), op.module)
         self.instructions = "Enabled modules: " + ", ".join(sorted(set(self.routes.values())))
         if include_guide:
             self.register(guide.TOOL, "mcstudio")
@@ -75,12 +82,19 @@ class Server:
         if not isinstance(args, dict):
             return transport.failure(req["id"], -32602, "Expected an arguments object")
         module = self.routes[name]
-        if module in ("bridge", "battle", "entity"):
+        if module in ("bridge", "battle", "entity") and name not in offline.OPERATIONS:
             return self.bridge.receive(req)
         if error := argument_error(name, self.schemas[name], args):
+            if name in offline.OPERATIONS:
+                error["example"] = offline.OPERATIONS[name].example
             return transport.success(req["id"], error_result(error))
-        if module == "mcstudio":
-            result = guide.lookup(self, **args)
+        if module in ("mcstudio", "combat") or name in offline.OPERATIONS:
+            if name in offline.OPERATIONS:
+                result = offline.run(self.root, name, args)
+            elif module == "combat":
+                result = combat.run(self.root, name, args, adapters=self.adapters)
+            else:
+                result = guide.lookup(self, **args)
             return transport.success(
                 req["id"],
                 {
@@ -97,6 +111,6 @@ class Server:
         return transport.success(req["id"], result)
 
 
-def serve(root, name, modules, *, include_guide=False):
-    server = Server(root, name, modules, include_guide=include_guide)
+def serve(root, name, modules, *, include_guide=False, adapters=None):
+    server = Server(root, name, modules, include_guide=include_guide, adapters=adapters)
     transport.serve_stdio(server.receive)

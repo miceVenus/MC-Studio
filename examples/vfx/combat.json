@@ -1,0 +1,428 @@
+{
+  "format": "mcstudio.combat/1",
+  "id": "demo:refraction",
+  "owner": "demo",
+  "seed": 37,
+  "instance": {
+    "actor": "demo-queen",
+    "cast": "cast-01",
+    "dimension": "minecraft:overworld",
+    "startGameTime": 1000
+  },
+  "events": {
+    "begin": 0,
+    "lock": 13,
+    "scatter": 16,
+    "wave2": {
+      "event": "scatter",
+      "offset": 13
+    },
+    "wave3": {
+      "event": "wave2",
+      "offset": 13
+    },
+    "wave4": {
+      "event": "wave3",
+      "offset": 13
+    },
+    "wave5": {
+      "event": "wave4",
+      "offset": 13
+    },
+    "focus": 74,
+    "fire": 96,
+    "lance": {
+      "event": "fire",
+      "offset": 0
+    },
+    "reset": {
+      "event": "fire",
+      "offset": 13
+    },
+    "end": {
+      "event": "fire",
+      "offset": 23
+    },
+    "clear": {
+      "event": "end",
+      "offset": 8
+    },
+    "stunned": 138,
+    "pearl": {
+      "event": "stunned",
+      "offset": 12
+    }
+  },
+  "anchors": {
+    "origin": [
+      0,
+      3.52,
+      3.14
+    ],
+    "endpoint": [
+      0,
+      2,
+      19
+    ],
+    "left": [
+      -1,
+      3.75,
+      2.25
+    ],
+    "right": [
+      1,
+      3.75,
+      2.25
+    ]
+  },
+  "camera": {
+    "eye": [
+      6,
+      2.3,
+      23
+    ],
+    "target": [
+      0,
+      2.8,
+      13
+    ],
+    "fov": 55
+  },
+  "components": [
+    {
+      "id": "vfx:HelixBeam",
+      "version": "1.0.0",
+      "description": "World-space Beam, two opposite Helix strands and an independent warning line",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "geometry": {
+            "type": "string",
+            "unit": "none",
+            "default": "HelixBeam",
+            "enum": [
+              "HelixBeam",
+              "Beam",
+              "Helix"
+            ]
+          },
+          "width": {
+            "type": "number",
+            "unit": "blocks",
+            "default": 0.96,
+            "minimum": 0.001,
+            "maximum": 16
+          },
+          "radius": {
+            "type": "number",
+            "unit": "blocks",
+            "default": 1.09,
+            "minimum": 0,
+            "maximum": 32
+          },
+          "speed": {
+            "type": "number",
+            "unit": "rad/tick",
+            "default": -0.68,
+            "minimum": -32,
+            "maximum": 32
+          },
+          "curvature": {
+            "type": "number",
+            "unit": "blocks",
+            "default": 0,
+            "minimum": -64,
+            "maximum": 64
+          },
+          "opacity": {
+            "type": "number",
+            "unit": "ratio",
+            "default": 1,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "pitch": {
+            "type": "number",
+            "unit": "rad/block",
+            "default": 0.97,
+            "minimum": -32,
+            "maximum": 32
+          },
+          "phase": {
+            "type": "number",
+            "unit": "rad",
+            "default": 0,
+            "minimum": -10000,
+            "maximum": 10000
+          },
+          "spacing": {
+            "type": "number",
+            "unit": "blocks",
+            "default": 0.75,
+            "minimum": 0.05,
+            "maximum": 8
+          },
+          "halo": {
+            "type": "boolean",
+            "unit": "none",
+            "default": true
+          },
+          "color": {
+            "type": "string",
+            "unit": "sRGB",
+            "default": "#42FFE6"
+          },
+          "other": {
+            "type": "string",
+            "unit": "sRGB",
+            "default": "#FF66BD"
+          },
+          "core": {
+            "type": "string",
+            "unit": "sRGB",
+            "default": "#FFFFED"
+          },
+          "warning": {
+            "type": "string",
+            "unit": "sRGB",
+            "default": "#FF1D61"
+          }
+        },
+        "additionalProperties": false
+      },
+      "sockets": [
+        "origin",
+        "endpoint",
+        "left",
+        "right"
+      ],
+      "outputs": [
+        "origin",
+        "endpoint",
+        "centerline",
+        "coreRadius",
+        "outerRadius",
+        "warningRadius",
+        "layers",
+        "segments"
+      ],
+      "dependencies": [],
+      "preview": [
+        "wire",
+        "offline"
+      ],
+      "export": [
+        "java",
+        "schedule"
+      ]
+    }
+  ],
+  "tracks": [
+    {
+      "id": "open",
+      "lane": "entity",
+      "start": "begin",
+      "end": "lock",
+      "data": {
+        "pose": "open"
+      }
+    },
+    {
+      "id": "aim",
+      "lane": "battle",
+      "start": "begin",
+      "end": "lock",
+      "data": {
+        "intent": "track"
+      }
+    },
+    {
+      "id": "hold",
+      "lane": "entity",
+      "start": "lock",
+      "end": "scatter",
+      "data": {
+        "pose": "hold"
+      }
+    },
+    {
+      "id": "emit",
+      "lane": "entity",
+      "start": "scatter",
+      "end": "wave5",
+      "data": {
+        "pose": "emit"
+      }
+    },
+    {
+      "id": "fan0",
+      "lane": "battle",
+      "start": "scatter",
+      "data": {
+        "count": 11,
+        "speed": 1.38,
+        "fullAngle": 108
+      }
+    },
+    {
+      "id": "fan1",
+      "lane": "battle",
+      "start": "wave2",
+      "data": {
+        "count": 11,
+        "speed": 1.38,
+        "fullAngle": 56.16
+      }
+    },
+    {
+      "id": "fan2",
+      "lane": "battle",
+      "start": "wave3",
+      "data": {
+        "count": 9,
+        "speed": 1.38,
+        "fullAngle": 29.2032
+      }
+    },
+    {
+      "id": "fan3",
+      "lane": "battle",
+      "start": "wave4",
+      "data": {
+        "count": 9,
+        "speed": 1.38,
+        "fullAngle": 15.185664
+      }
+    },
+    {
+      "id": "fan4",
+      "lane": "battle",
+      "start": "wave5",
+      "data": {
+        "count": 7,
+        "speed": 1.38,
+        "fullAngle": 7.89654528
+      }
+    },
+    {
+      "id": "charge",
+      "lane": "entity",
+      "start": "focus",
+      "end": "fire",
+      "data": {
+        "pose": "charge"
+      }
+    },
+    {
+      "id": "spray",
+      "lane": "entity",
+      "start": "fire",
+      "end": "end",
+      "data": {
+        "pose": "spray"
+      }
+    },
+    {
+      "id": "damage",
+      "lane": "battle",
+      "start": "fire",
+      "end": "end",
+      "data": {
+        "intent": "laser_window",
+        "guides": [
+          {
+            "from": "origin",
+            "to": "endpoint",
+            "color": "#fc6358",
+            "width": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "reset",
+      "lane": "battle",
+      "start": "reset",
+      "data": {
+        "intent": "reset_eligibility"
+      }
+    },
+    {
+      "id": "stunned",
+      "lane": "entity",
+      "start": "stunned",
+      "data": {
+        "pose": "stunned"
+      }
+    },
+    {
+      "id": "helix",
+      "lane": "vfx",
+      "start": "scatter",
+      "end": "clear",
+      "component": "vfx:HelixBeam@1.0.0",
+      "bindings": {
+        "focus": "focus",
+        "fire": "fire",
+        "end": "end"
+      },
+      "params": {
+        "color": "#42FFE6",
+        "other": "#FF66BD",
+        "phase": -65.28,
+        "speed": -0.68
+      },
+      "data": {
+        "id": "demo:helix",
+        "inputs": {
+          "origin": "origin",
+          "target": "endpoint",
+          "feeders": [
+            "left",
+            "right"
+          ]
+        },
+        "curves": {
+          "width": [
+            [
+              0,
+              1.04
+            ],
+            [
+              2,
+              0.94
+            ],
+            [
+              13,
+              1.0
+            ],
+            [
+              23,
+              0.97
+            ]
+          ],
+          "curvature": [
+            [
+              0,
+              0
+            ],
+            [
+              23,
+              0
+            ]
+          ],
+          "opacity": [
+            [
+              -22,
+              0.85
+            ],
+            [
+              -8,
+              1
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

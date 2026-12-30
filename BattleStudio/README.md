@@ -6,7 +6,103 @@
 
 为 Minecraft Java 1.21.1 / NeoForge 21.1.268 编写可重复的战斗场景。用 JSON 组织实验场用例，用 YAML 测试现有维度，再从记录里追踪伤害结算、动作时序与命中结果。
 
-[战斗机器人](#combatbot) · [流派对照](#trials) · [真实副本与跨维度测试](DUNGEON.md) · [伤害分析与战前分支](DAMAGE.md) · [跳跃和掩体对照](scenarios/arrow_dodge.yaml)
+[弹幕与判定对照](#弹幕与判定对照) · [战斗机器人](#combatbot) · [流派对照](#trials) · [真实副本与跨维度测试](DUNGEON.md) · [伤害分析与战前分支](DAMAGE.md) · [跳跃和掩体对照](scenarios/arrow_dodge.yaml)
+
+## 弹幕与判定对照
+
+[折光最小样例](scenarios/refraction.json) 使用 `battlestudio/1` 的 `barrage` 模式。只用 Python 即可计算轨迹、检查掩体和重放报告。普通 JSON 战斗套件、战斗机器人和 YAML 副本测试继续使用原来的命令。以下命令从 MC-Studio 根目录执行。单模块环境把 `mcstudio battle` 换成 `battlestudio`，在 BattleStudio 目录内把示例路径改为 `scenarios/refraction.json`。
+
+### 先跑一次离线回归
+
+```powershell
+$s = 'BattleStudio/scenarios/refraction.json'
+mcstudio battle check $s
+mcstudio battle barrage schema
+mcstudio battle barrage compile $s --case T1 --fire 100
+mcstudio battle barrage sample $s --case T4 --ticks 84 85 95 96 109 119
+$r = mcstudio battle barrage regress $s --counterexamples | ConvertFrom-Json
+$r.cases | Format-Table folder,offlineOK,contacts,attempts,actualDamageCount,status
+Start-Process $r.report
+mcstudio battle replay-check $r.folder --current $s
+mcstudio battle replay $r.folder
+```
+
+`run $s` 也会走离线回归，支持重复写 `--only T1 --only T4`。T5 会分别执行 before 和 after。用 `barrage sample $s --case T5 --variant after --ticks 119,13,109,96,96.5` 可乱序或亚刻取样。每个整数刻记录该刻的完整扫掠段，`position` 是段内位置，反弹时按实际分段插值。时间区间统一为左闭右开。输出默认打印 JSON，`compile`、`sample`、`joint`、`template`、`vanilla` 可用 `--output 新文件.json`。回归用 `--out 父目录`，每次新建一个目录。
+
+| 场景 | 试验条件 | 样例预测的激光尝试刻 |
+| --- | --- | --- |
+| T1 | 始终站在轴线上 | 96、109 |
+| T2 | 13 刻锁定后横移 4 格并保持 | 无 |
+| T3 | 提前建好完整石墙 | 无 |
+| T4 | 85 刻放置 3 格宽、4 格高的石墙 | 无 |
+| T5 | 首窗受击后退出，分别在重置前、后返回 | before 为 96、109，after 为 96、112 |
+
+**预测与实测分别计数。** `contacts` 按激光有效期间接触的刻数统计，`attempts` 列出预测有资格尝试的刻。T1 有 23 个接触刻和 2 次尝试，第二窗在第 109 刻重新开放。成功扣血还取决于宿主、无敌帧、格挡和其他修正。未提供可归因的实测时，`actualDamageCount` 和 `actualDamage` 均为 `null`。离线通过时 `ok` 可以为真，只有全部分支有完整实测并通过才会得到 `allVerified=true`。
+
+### 配方、时钟和空间
+
+- `barrage.events` 接受整刻或 `{"event":"fire","offset":13}`。技能从 0 开始，场景刻加 `sceneStart`，世界刻加 `instance.startGameTime`。只改 `fire` 为 100，预警变为 [74,100)，激光变为 [100,123)，113 重新获得资格，余辉为 [123,131)。五轮弹幕与 138 转场保持原值。转场后看 `phaseTick`。可用 `--clock schedule.json` 读取共享 `events` 或 `mcstudio.schedule/1` 的战斗事件绑定，与 `--fire` 二选一。
+- `boss` 设定脚点、朝向、发射偏移与瞄准高度。以方块和度为单位，Minecraft 水平朝向 0 指向 +Z。锁定后各轮沿同一轴展开。样例在 16、29、42、55、68 刻发射 11、11、9、9、7 枚，速度为 1.38 格/刻，第 i 轮完整扇角为 108° × 0.52ⁱ。竖直偏移用 `edgeLift / wave / waveDecay` 控制。弹道 ID 在一次施法内按施法号、轮次、序号生成，分裂子弹附加子序号。
+- `emission.kind` 支持 `fan`、`ring`、`spiral`。可选逐轮 `yaw`，逐弹 `spacing`、`twist` 和固定种子扰动 `jitter`。在同层添加 `"motion":{"delay":{"ticks":2},"seek":{"turn":5},"split":{"age":5,"count":2,"arc":20,"depth":1},"bounce":{"count":1},"return":{"age":12}}` 即可组合。追踪转速按度/刻，分裂和回旋按单弹年龄，分裂后继承剩余射程。样例在激光开启时结束弹幕。预算 `budgets` 分别限制深度、寿命、累计弹数、每刻扫掠段数和总段数。超限见 `details.path` 和 `details.expected.field`，达到寿命会记录 `expired=lifetime`。
+- `moves` 线性插值沿轴线法向的位移，`variants` 可提供多条互斥路线。墙体为 `[minX,minY,minZ,maxX,maxY,maxZ]` 世界包围盒。样例碎片按锁定时的墙裁剪，`wallMode=dynamic` 可切换为动态墙。激光和玩家中心视线每刻重算。碎片按 0.30 格扩张玩家箱，跨弹共享 11 刻去重。激光扩张 0.84 格。正面宽 0.6 格的站立玩家在本例的横向接触极限约为 ±1.14 格，斜射时会另算。
+- `visual.core / outer / decor` 是亮芯、危险提示和装饰的设计半宽。示例值只用于几何对照，实际宽度以采集记录为准。报告标明容差外的视觉超出、危险区缺口、纯装饰范围和预警过短。边界按两侧内外各 0.01 格取样，另查墙前与墙后。默认使用模拟眼位，`sample --camera 相机.json` 可固定 `worldEye, yaw, pitch, fov, width, height`，FOV 为垂直视场角。
+
+### 原版隔离校验
+
+```powershell
+mcstudio battle barrage vanilla $s --strafe --output vanilla-ray.json
+$r = mcstudio battle barrage regress $s --geometry vanilla-ray.json --counterexamples | ConvertFrom-Json
+$r.calibration.movement
+```
+
+仅在 Windows 的源码检出环境运行，依赖 GameBridge、JDK 21、Minecraft 1.21.1 和 NeoForge 21.1.268。离线构建需要本地 Gradle 缓存，已构建可加 `--no-build`。命令仅为折光样例新建一次性平地实验场，结束后关闭。原版几何探针使用站立玩家碰撞箱和方块实际碰撞形状，检查实验场内的弹道段、18.9 格的激光片段、边界和石墙。静态校验在冻结世界执行，报告保留真实世界刻和对应技能采样刻。
+
+`--strafe` 另让生存玩家实际按住右移键 20 刻。按 `dodge.starts` 重复实验，逐刻采集服务端位置、是否落地、射线接触和视线，输出按键刻、首次移动、起点、至开火平均步速、最晚成功与最早失败样本。成功表示整个伤害期避开测试射线。若不同起步实验的结果重叠会标记 `overlap`。样例的 22 刻是计划预警长度，`dodge.planned` 是匀速估计，`dodge.measured` 来自导入的原版玩家实验。探针不施加伤害，不生成逐弹实体。宿主实际弹体数量、网络开销和有效扣血需要单独采集。
+
+### 在 WorldStudio 05 场地复测激光
+
+[场地采集示例](examples/world_arena/collect.py) 覆盖 T1、T2、T3、T4 和 T5 的两个回线时机。它只启动新的 GameBridge `minimal --extended` 隔离存档，要求 Windows、JDK 21、本地原版实验环境、已构建的 GameBridge，以及解压到 `work/world-arena-05` 的 05 联调包。使用交接包中的 WorldProbe 1.1.0 或摘要一致的 WorldStudio 本地构建。在 MC Studio 仓库根目录激活开发环境后运行，两个输出路径都应为新目录。
+
+```powershell
+.\GameBridge\gradlew.bat -p BattleStudio/examples/world_arena --offline build
+python -m BattleStudio.examples.world_arena.collect --out BattleStudio/out/arena-raw
+python -m BattleStudio.examples.world_arena.handoff BattleStudio/out/arena-raw --out work/arena-review
+```
+
+打开输出目录的 `index.html` 可切换场次、逐刻查看侧视图和俯视图。T4 在第 85 刻可切换放墙前、后两次查询。`HANDOFF.md`、`index.json` 汇总证据。各场 `frames.jsonl` 保留世界坐标、首块、端点、视线、接触、命中资格、伤害尝试和生命变化。平地射线也会撞上玩家后方的地板，结合 `beforeAim` 与 `clear` 判断是否挡住目标。第 96 刻及 T4 第 84、85、86 刻附有同一次施法的 WorldProbe 冻结读回。T4 的 `arena-readback.json` 使用已平移的 `cover/0/dynamic/cover.json`，`timing.json` 独立核验完整墙生效刻。
+
+此校准让固定绵羊提供发射锚点和伤害来源，生存玩家临时抗击退，每次请求 2 点原版伤害。侧移与回线用受控瞬移，T5-after 在第 110 刻返回。客户端特效、真实走位和业务 Boss 伤害需要另行验证。已有完整 06 场地录制时，交接命令可加 `--reference work/gamebridge-06-arena`，按相同场地和技能刻对照 T1、T3、T4。两套施法编号独立保留。`take.sample.hp` 在伤害前读取，同刻扣血以 `take.ray` 与对应攻击事件共同核验。
+
+### 导入实测与联调
+
+```powershell
+mcstudio battle barrage template $s --case T1 --output synthetic.json
+mcstudio battle barrage regress $s --only T1 --capture synthetic.json
+mcstudio battle barrage joint $s --case T4 --output battle-track.json
+```
+
+`template` 输出带 `synthetic=true` 的格式样本，没有任何实测生命值。接入时用实际观察填充独立的 `mcstudio.capture/1`，记录 `skill`、`revision`、`instance`、`synthetic` 和 `frames`。每个文件对应一个场景分支，可多次传入 `--capture`。不同施法实例需各自配置并独立运行。修订变化会标记 `stale`，施法身份不符会拒绝。每帧指定 `tick` 或 `gameTime` 之一，在 `observations` 中添加以下记录。
+
+| 字段 | 含义 |
+| --- | --- |
+| `kind, case, variant, targetUUID, feet` | `kind=battle`，场景名、分支名、同一目标和逐刻脚点。无分支时用 `base` |
+| `laser` | 服务端 `active, contact, attempt, clear, endpoint, block`。无遮挡用 `block=null`。发生尝试时记录 `attackId, hpBefore, hpAfter, hpLost`，未扣血时提供 `reason`。可附 `iframeTicks, blocked` |
+| `visual` | 客户端 `warning, beam, fade`，可见时提供 `endpoint, core, outer, decor`。可附帧号 `frame` |
+| `frameMs, networkBytes` | 可选的实测帧耗时与该样本网络增量，缺失时保留未知 |
+
+从锁定起逐刻保留服务端状态直至场景结束，从预警到余辉结束逐刻保留视觉记录。可在帧上附 `view.camera`、`view.player` 和 `view.overlay`，两张等尺寸 PNG 使用相对采集文件的本地路径，报告按内容摘要封存并可切换原图、叠图和预测。可选 `--events events.jsonl` 复用 [伤害阶段分析](DAMAGE.md)，按攻击编号、目标 UUID、维度和世界刻关联。缺链或歧义均标记证据不足，不按同刻其他伤害推断。原始攻击记录可用 `damage inspect` 查看。
+
+有 [GameBridge 战斗录制](../GameBridge/TAKES.md) 时，可直接运行 `mcstudio battle barrage take $s <录制目录> --scene T4`。支持 T1、T2、T3、T4、T5-before 和 T5-after。此入口需要配套的 GameBridge Python 包，只读核对录制目录内的计划、原始追踪和已导出的 `capture.json`，按真实施法身份、场景起始刻、计划位移和墙体重建对照。预录操作可能是瞬移，T5-after 的返回刻可与内置插值样例不同。原版绵羊校准仅使用该夹具的水平射线，保留 `synthetic=true`。缺少可见宽度时会保留 `visual.widths` 缺口和 `insufficient` 结论，命令退出码为 1，仍可打开报告核对其余数据。
+
+`joint` 生成 `mcstudio.combat/1` 战斗轨道。在联合 Python 进程用 `from battlestudio.barrage_adapter import adapters`，再将 `adapters()` 传给 `Session(root, doc, adapters=...)`。组件为 `battlestudio:barrage@1.0.0`，支持 `wire` 预览和 `schedule` 导出。注册由宿主显式完成，配方不会加载外部代码。需要固定种子和施法时可继续用 `adapters(instance, seed)`，不匹配会在预检时报错。共享时间表仅向内容和场景分支均匹配的试验提供观测修订。
+
+要复用其他场景的时刻，可运行 `mcstudio battle barrage compile $s --clock examples/combat/refraction.json --event-map BattleStudio/examples/refraction-events.json`。[事件映射](examples/refraction-events.json) 左侧是本地事件，右侧是共享事件。这个选项只借用时刻，保留本地施法身份，不能沿用其他场景的实测结论。
+
+### 查看证据和反例
+
+每个目录里的 `index.html` 可断网查看。`results.json` 汇总各分支，分支内有逐刻 `frames.jsonl`、编译后的 `schedule.json` 和分离预测与实测的 `evidence.json`。后者记录活跃峰值、计算耗时、视线截断、免疫原因、健康变化和缺失区间。运行目录的 `replay/manifest.json` 保留原始输入与计算代码摘要，`artifacts.json` 用于完整性检查。`audit`、`replay-check` 和 `replay` 都在离线环境运行。采集内容可能含本地会话信息，发布时只需分发配方。
+
+`--counterexamples` 对样例附加一个合成基线和三个故障测试，预警晚两刻应定位到 74 刻的 `visual.warning`，掩体提前一刻应定位到 84 刻的 `world.block`，删除 [96,99) 的服务端日志应返回 `insufficient`。可在 `results.json` 中查看 `counterexamples`。这些合成结果不计入实测通过数。
 
 ## CombatBot
 

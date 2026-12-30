@@ -1,0 +1,9 @@
+{
+  "format": "mcstudio.combat/1",
+  "id": "demo:arena_crab",
+  "owner": "demo",
+  "instance": {"actor": "crab", "cast": "pose-demo", "dimension": "minecraft:overworld", "startGameTime": 6000},
+  "seed": 771,
+  "events": {"start": 0, "lock": 4, "strike": 16, "recover": 23, "stop": 36},
+  "tracks": [{"id": "pose", "lane": "entity", "start": "start", "end": "stop"}]
+}

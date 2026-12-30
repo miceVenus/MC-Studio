@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BattleStudio · 弹道对照</title>
+<style>
+:root{color-scheme:dark;--line:#243646;--soft:#93abbd;--green:#66e5c5;--amber:#ffca70;--red:#ff8674}
+*{box-sizing:border-box}body{margin:0;background:#0b131d;color:#eaf4ff;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1300px;margin:auto;padding:24px}header,nav,.time,.legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:24px;margin:.35em 0}h2{font-size:15px;margin:0 0 12px}small,p{color:var(--soft)}
+code,output,td{font:14px/1.5 Consolas,monospace}button,select,input{font:inherit;accent-color:var(--green)}
+button,select{background:#142433;color:#eaf4ff;border:1px solid #36526a;border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover,button.on{color:var(--green);border-color:var(--green)}a{color:var(--green)}nav{margin:16px 0}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(325px,1fr);gap:16px}
+section{border-radius:12px;border:1px solid var(--line);background:#101e2b;padding:16px;min-width:0}
+canvas{width:100%;display:block;border-radius:6px;background:#08111b}#time{flex:1;min-width:140px}.time{margin:13px 0}
+#tick{color:var(--green);font-size:20px}.legend{font-size:12px}.legend label{white-space:nowrap}
+dl{display:grid;grid-template-columns:1fr 1.4fr;margin:0}dd,dt{margin:0;padding:6px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--soft)}dd{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 7px;border-bottom:1px solid var(--line)}
+th{font-weight:normal;color:var(--soft);white-space:nowrap}tr.active{background:#1d3344}#summary{margin-top:16px;overflow:auto}
+#clocks{font-size:13px;color:var(--soft)}#caption{color:var(--green)}#detail{min-height:3em}
+#events{display:flex;gap:6px;flex-wrap:wrap}#events button{font:12px Consolas,monospace;padding:3px 6px}
+#movement{overflow:auto}
+@media(max-width:850px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<header><div><small>BATTLESTUDIO　/　CAST INSPECTOR</small><h1 id="title">弹道与受击对照</h1></div><code id="revision"></code></header>
+<nav id="cases"></nav>
+<div class="grid"><section>
+<header><h2 id="caption"></h2><span id="clocks"></span></header>
+<div id="photos" hidden><select id="backdrop" aria-label="截图对照"><option value="projection">几何投影</option><option value="player">玩家原图</option><option value="overlay">采集叠图</option><option value="compare">玩家原图 + 预测</option></select>　<a id="raw">打开原图</a>　<a id="captured">打开叠图</a></div>
+<canvas id="view" width="960" height="540" aria-label="玩家视点几何投影"></canvas>
+<div class="time"><button id="prev" aria-label="上一刻">−</button><output id="tick"></output><button id="next" aria-label="下一刻">+</button><input aria-label="时间轴" type="range" id="time" min="0"></div>
+<div id="events"></div>
+<p class="legend" id="legend"></p>
+<small>玩家视点的几何投影。虚线表示玩家中心可接触的横向极限，截面按当前站位计算。视点在自身碰撞箱内时，仅投影镜头前的部分。</small>
+</section><section>
+<h2>逐刻判定</h2><dl id="facts"></dl>
+<h2 style="margin-top:16px">法向截面 · 格</h2>
+<canvas id="slice" width="600" height="130"></canvas>
+<p id="detail"></p><div id="links"></div>
+</section></div>
+<section id="summary"><h2>激光回归 · 每行一次独立施法</h2>
+<table><thead><tr><th>场景</th><th>预测接触刻数</th><th>预测尝试刻</th><th>实测扣血次数</th><th>实测总扣血</th><th>证据状态</th><th>首个偏差</th></tr></thead><tbody id="rows"></tbody></table>
+<p>“—” 表示无对应证据。弹幕接触、预测命中资格、激光扣血分开统计。实测需提供同次施法的采集记录。</p></section>
+<section id="movement" style="margin-top:16px" hidden>
+<h2 id="window"></h2><table><thead><tr><th>按键刻</th><th>首次移动</th><th>起点</th><th>至开火平均步速（格/刻）</th><th>首次接触</th><th>几何结果</th></tr></thead><tbody id="walk"></tbody></table>
+<p>原版生存玩家的真实按键测试。结果仅表示玩家是否避开测试射线，不包含宿主伤害结算。</p></section>
+</main>
+<script type="application/json" id="data">__BATTLE_DATA__</script>
+<script>
+"use strict";
+const {report,entries}=JSON.parse(document.getElementById("data").textContent);
+const $=id=>document.getElementById(id), svg=$("view"), pen=svg.getContext("2d");
+const add=(p,tag,text)=>{const e=document.createElement(tag);e.textContent=text;p.append(e);return e};
+const colors={axis:"#8eabcc",shards:"#58bafc",decor:"#9f8bd9",core:"#fff1b6",outer:"#ffca70",danger:"#ff8674",box:"#68e6c1"};
+const labels={axis:"瞄准线",shards:"碎片",decor:"装饰",core:"亮芯",outer:"预警",danger:"接触边界",box:"玩家箱"};
+const statuses={unobserved:"未采集",insufficient:"证据不足",failed:"有差异",synthetic:"合成对照",passed:"通过",stale:"修订过期"};
+const reasons={eligible:"满足尝试条件",already_attempted:"本窗口已尝试",outside:"范围外",occluded:"视线受阻",inactive:"未结算"};
+const fmt=n=>n==null?"—":Number(n.toFixed(3)),on={};
+const motion=report.calibration?.movement;
+if(motion){
+ $("movement").hidden=false;
+ $("window").textContent="原版横移实测　/　最晚成功样本 "+fmt(motion.latestSuccess)+"　·　最早失败样本 "+fmt(motion.earliestFailure)+(motion.overlap?"　·　结果重叠":"");
+ for(const r of motion.samples){
+   const row=add($("walk"),"tr","");
+   for(const v of [r.start,fmt(r.firstMotion),r.origin.join(", "),fmt(r.speed),fmt(r.firstContact),r.success==null?"缺样本":r.success?"避开":"接触"])add(row,"td",v)
+ }
+}
+let index=0, t=report.events.fire;
+$("title").textContent=report.id+"　/　"+(report.take?.synthetic?"GameBridge 原版校准":"弹道与受击对照");
+$("revision").textContent="rev "+report.revision.slice(0,12)+"　·　"+report.verified+" / "+entries.length+" 实测通过";
+for(const [k,name] of Object.entries(labels)){
+ const l=add($("legend"),"label",""),b=add(l,"input","");l.style.color=colors[k];b.type="checkbox";on[k]=b.checked=true;
+ b.onchange=()=>{on[k]=b.checked;draw()};add(l,"span",name)
+}
+entries.forEach(({summary:s},i)=>{
+ const btn=add($("cases"),"button",s.folder);btn.onclick=()=>select(i);
+ const row=add($("rows"),"tr","");row.id="row"+i;
+ add(add(row,"td",""),"button",s.folder).onclick=()=>select(i);
+ const diff=s.firstDifference;
+ for(const v of [s.contacts,s.attempts.join(" · ")||"无",s.actualDamageCount??"—",s.actualDamage??"—",statuses[s.status],diff?diff.tick+" "+diff.source:"—"])add(row,"td",v)
+});
+for(const [event,v] of Object.entries(report.events).sort((a,b)=>a[1]-b[1])){
+ const b=add($("events"),"button",event+" "+v);b.onclick=()=>seek(v);b.dataset.t=v
+}
+function select(i){
+ index=i;const s=entries[i].summary;
+ [...$("cases").children].forEach((e,j)=>{e.classList.toggle("on",i===j);$("row"+j).classList.toggle("active",i===j)});
+ $("caption").textContent=s.title;$("time").max=entries[i].frames.length-1;
+ $("links").replaceChildren();
+ for(const [n,l] of [["evidence.json","证据"],["schedule.json","配方"],["frames.jsonl","轨迹"]]){
+   const a=add($("links"),"a",l+"　");a.href=s.folder+"/"+n
+ }
+ seek(t)
+}
+function seek(v){t=Math.max(0,Math.min(+v,+$("time").max));$("time").value=t;draw()}
+function line(points,color,width,dashed=false){
+ pen.beginPath();pen.setLineDash(dashed?[7,6]:[]);let first=true;
+ for(const p of points){if(p===null){first=true;continue}if(first)pen.moveTo(...p);else pen.lineTo(...p);first=false}
+ pen.strokeStyle=color;pen.lineWidth=width;pen.stroke();pen.setLineDash([])
+}
+function draw(){
+ const {frames,summary:s,section,measured:m}=entries[index], f=frames[t],q=f.layers;
+ $("tick").textContent=t+" t";$("clocks").textContent="场景 "+f.scene+"　世界 "+f.world;
+ for(const b of $("events").children)b.classList.toggle("on",+b.dataset.t===t);
+ pen.setTransform(1,0,0,1,0,0);pen.clearRect(0,0,960,540);
+ $("photos").hidden=!f.view;
+ const mode=f.view?$("backdrop").value:"projection";
+ if(f.view){
+   $("raw").href=s.folder+"/"+f.view.player;
+   $("captured").href=s.folder+"/"+f.view.overlay
+ }
+ svg.style.background=mode==="projection"?"#08111b":"#08111b url("+s.folder+"/"+f.view[mode==="overlay"?"overlay":"player"]+") center / contain no-repeat";
+ if(mode==="projection"){
+   for(let i=0;i<=960;i+=60)line([[i,0],[i,540]],"#132335",1);
+   for(let i=0;i<=540;i+=60)line([[0,i],[960,i]],"#132335",1)
+ }
+ const scale=Math.min(960/q.camera.width,540/q.camera.height);
+ pen.setTransform(scale,0,0,scale,(960-q.camera.width*scale)/2,(540-q.camera.height*scale)/2);
+ if(on.axis&&q.axis)line(q.axis,colors.axis,2);
+ for(const k of ["decor","core","outer","danger","shards"])if(on[k])for(const r of q[k]||[])line(r,colors[k],(k==="shards"?4:2.5)/scale,k==="danger");
+ if(on.box)q.box.forEach((p,i)=>{for(const n of [1,2,4])if(!(i&n))line([p,q.box[i+n]],colors.box,1.6/scale)});
+ pen.setTransform(1,0,0,1,0,0);
+ if(q.wall){pen.fillStyle="#ff8674";pen.fillRect((960-q.camera.width*scale)/2+q.wall[0]*scale-6,(540-q.camera.height*scale)/2+q.wall[1]*scale-6,12,12)}
+ pen.fillStyle="#9aafc2";pen.font="16px sans-serif";pen.fillText((f.view?"采集机位":"模拟眼位")+"　·　"+q.camera.fov+"°　·　"+f.events.join(" / "),20,32);
+ if(mode==="player"||mode==="overlay")pen.clearRect(0,0,960,540);
+ const hp=m.healthChanges?.find(r=>r.tick===t);
+ const facts=[["阶段",f.warning?"预警":f.active?"激光结算":f.fade?"余辉":q.shards.length?"弹幕":"无激光结算"],["碎片扫掠段",q.shards.length],
+ ["激光预测",reasons[f.reason]||f.reason],["射线首个方块",f.locked&&f.wall?f.wall.block.join(", "):"—"],["实测生命变化",hp?hp.hpBefore+" → "+hp.hpAfter:"—"],
+ ["首次可见记录",m.firstVisible??"—"],["激光计划预警",report.events.fire-report.events.focus+" t"],["整段证据",statuses[s.status]]];
+ $("facts").replaceChildren();for(const [k,v] of facts){add($("facts"),"dt",k);add($("facts"),"dd",v)}
+ const p=$("slice").getContext("2d"),b=section.bounds;p.clearRect(0,0,600,130);
+ if(b){
+ const d=section.normal.reduce((a,x,i)=>a+x*(f.feet[i]-section.reference[i]),0),unit=250/Math.max(2,Math.abs(d),...b.map(Math.abs));
+ p.fillStyle="#763e42";p.fillRect(300+b[0]*unit,35,(b[1]-b[0])*unit,32);
+ p.fillStyle=colors.box;p.fillRect(297+d*unit,18,6,62);
+ p.font="20px monospace";p.textAlign="center";p.fillText("["+fmt(b[0])+", "+fmt(b[1])+"]     玩家 "+fmt(d),300,110)
+ }
+ $("detail").textContent=s.firstDifference?"首个偏差　"+s.firstDifference.tick+" t　"+s.firstDifference.source:
+    s.gaps.length?"缺少证据　"+s.gaps.map(g=>(statuses[g.source]||g.source)+(g.start==null?"":" "+g.start+"–"+(g.end-1))).slice(0,4).join(" / "):"证据状态　"+statuses[s.status]
+}
+$("backdrop").onchange=draw;
+$("prev").onclick=()=>seek(t-1);$("next").onclick=()=>seek(t+1);$("time").oninput=e=>seek(e.target.value);select(0);
+</script></html>

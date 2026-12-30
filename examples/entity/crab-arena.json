@@ -1,0 +1,9 @@
+{
+  "segments": [{"clip": "slam"}],
+  "mouthSocket": "mouth",
+  "lockEvent": "lock",
+  "stop": "stop",
+  "shots": ["lock", "strike", "recover"],
+  "windows": {"warning": ["lock", "strike"], "active": ["strike", "recover"]},
+  "neighbors": 1
+}

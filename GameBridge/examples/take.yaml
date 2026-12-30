@@ -1,0 +1,27 @@
+# Only run on disposable benchmark worlds. This is an instrument test with a vanilla sheep.
+format: gamebridge.take/1
+driver: vanilla
+skill: gamebridge:calibration
+revision: sheep-v1
+subject: minecraft:sheep
+seed: 771
+reset: flat
+timeline:
+  lock: 13
+  volleys: [16, 29, 42, 55, 68]
+  warning: 74
+  fire: 96
+  duration: 23
+  resetOffset: 13
+  tail: 8
+  transition: 138
+  last: 151
+camera: {height: 1.1, fov: 50, controlTicks: 6}
+combat:
+  distance: 14
+  wallZ: 7
+  wallTick: 85
+  samples: [149, 150]
+  sidesteps: [91, 92, 93]
+  stepSize: 0.25
+performance: {warmupMs: 1200, durationMs: 3000}

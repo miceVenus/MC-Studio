@@ -44,6 +44,18 @@ def camera(data, direction, distance, fov, eye, aim, edge=False):
         eye - distance if direction == "below" else eye,
         distance * z,
     )
+    visual, basis = perspective(origin, aim, fov)
+    return {
+        "direction": direction,
+        "distance": distance,
+        "fov": fov,
+        "eye": list(origin),
+        "camera": visual,
+    }, basis
+
+
+def perspective(origin, aim, fov):
+    """WebGL lens and matching CPU ray basis in the same local block coordinates."""
     offset = subtract(origin, aim)
     length = hypot(*offset)
     require(length > 1e-5, "Camera coincides with focus")
@@ -68,13 +80,7 @@ def camera(data, direction, distance, fov, eye, aim, edge=False):
         for a in range(-2, 3)
         for b in range(-2, 3)
     ]
-    return {
-        "direction": direction,
-        "distance": distance,
-        "fov": fov,
-        "eye": list(origin),
-        "camera": visual,
-    }, (origin, forward, right, up, v, rays)
+    return visual, (origin, forward, right, up, v, rays)
 
 
 def slab(pos, ray, lo, hi, end):

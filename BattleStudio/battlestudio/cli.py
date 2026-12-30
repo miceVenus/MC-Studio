@@ -49,11 +49,13 @@ def launch(p):
 
 
 def demo(args):
+    if args.command == "demo" and "barrage" in spec.expand(args.suite):
+        raise ValueError(
+            "Use barrage regress for offline casts or barrage vanilla for a fresh geometry probe"
+        )
     runner.toolkit()
     from gamebridge import launcher
 
-    if args.command == "demo":
-        spec.expand(args.suite)
     name = args.name or "battle-" + uuid.uuid4().hex[:10]
     entities = launcher.root().parent / "EntityStudio/runtime"
     if not (entities / "build.gradle").is_file():
@@ -154,11 +156,19 @@ def run(argv=None):
     launch(reopen)
     reopen.add_argument("--name")
     reopen.add_argument("--out", type=Path)
-    from . import damage, trials
+    from . import barrage_cli, damage, trials
 
+    barrage_cli.register(commands)
     damage.register(commands)
     trials.register(commands)
     args = p.parse_args(argv)
+    if args.command == "barrage":
+        return barrage_cli.run(args)
+    if args.command in ("audit", "report", "replay-check", "replay"):
+        from .barrage_run import is_run, reopen
+
+        if is_run(args.folder):
+            return reopen(args)
     if args.command == "build-bot":
         from .combat import build
 
@@ -258,7 +268,11 @@ def main():
     except Exception as err:  # noqa: BLE001 - translate failures at the JSON command boundary
         print(
             json.dumps(
-                {"ok": False, "error": f"{type(err).__name__}: {err}"},
+                {
+                    "ok": False,
+                    "error": f"{type(err).__name__}: {err}",
+                    **({"details": err.details} if hasattr(err, "details") else {}),
+                },
                 ensure_ascii=False,
             )
         )

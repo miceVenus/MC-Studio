@@ -1,6 +1,10 @@
 """Local, agent-first tools for authoring Minecraft Java structures."""
 
 from .analysis import analyze
+from .arena import Arena, arena_schema, sample_arena
+from .arena_check import compare_arena
+from .arena_io import export_arena, verify_arena
+from .arena_timing import check_arena_timing
 from .cache import CompileCache
 from .catalog import Catalog
 from .chunks import assemble, split
@@ -36,6 +40,13 @@ from .web_markers import validate_web
 from .web_placement import read_placement
 
 __all__ = [
+    "Arena",
+    "arena_schema",
+    "sample_arena",
+    "compare_arena",
+    "check_arena_timing",
+    "export_arena",
+    "verify_arena",
     "playtest",
     "playtest_suite",
     "check_playtest",
@@ -93,4 +104,4 @@ __all__ = [
     "assemble",
     "analyze",
 ]
-__version__ = "0.6.0"
+__version__ = "0.7.0"

@@ -107,7 +107,7 @@ def parser(studio):
         if verb in ("guide", "request", "mcp", "init", "photon_create"):
             continue
         p = commands.add_parser(verb, help=guide(studio)["actions"][verb])
-        p.add_argument("source")
+        p.add_argument("source", nargs="?" if verb == "beam" else None)
         if verb in handoff.ACTIONS[studio]:
             p.add_argument("--out", "-o", dest="output", required=verb in handoff.DIRECTORIES)
             handoff.arguments(p, verb)
@@ -249,7 +249,7 @@ def dispatch(project, request):
     if verb == "guide":
         return guide(project.studio)
     if verb in handoff.ACTIONS[project.studio]:
-        if not source and verb != "photon_create":
+        if not source and verb != "photon_create" and not (verb == "beam" and opts.get("describe")):
             raise StudioError("An exchange source is required", "source")
         files = {k: request[k] for k in handoff.FILES.get(verb, ()) if k in request}
         return handoff.dispatch(project.studio, verb, source, output, opts, files)

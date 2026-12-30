@@ -1,0 +1,41 @@
+{
+  "format": "world-arena/1",
+  "id": "demo:range",
+  "dimension": "minecraft:overworld",
+  "seed": "771",
+  "origin": [128, 80, -160],
+  "rotation": 0,
+  "dayTime": 6000,
+  "weather": "clear",
+  "floor": [-6, -5, 6, 70],
+  "height": 10,
+  "anchors": {
+    "boss": [0.5, 0, 0.5],
+    "player": [0.5, 0, 20.5],
+    "sidestep": [4.5, 0, 20.5],
+    "focus": [0.5, 3.52, 0.5],
+    "beamOrigin": [0.5, 3.52, 3.64],
+    "aim": [0.5, 1.02, 20.5],
+    "wallSlot": [0.5, 0, 10.5]
+  },
+  "eyeHeight": 1.62,
+  "range": 65,
+  "cameras": {"distances": [5, 15, 30, 60], "height": 1.62, "fov": 65},
+  "variants": {
+    "slab": [
+      {"box": [-1, 0, 8, 1, 1, 8], "state": "minecraft:stone"},
+      {"box": [-1, 2, 8, 1, 2, 8], "state": "minecraft:stone_slab[type=bottom,waterlogged=false]"}
+    ],
+    "steps": [
+      {"box": [-2, 0, 6, 2, 0, 8], "state": "minecraft:stone"},
+      {"box": [-2, 1, 7, 2, 1, 8], "state": "minecraft:stone"},
+      {"box": [-2, 2, 8, 2, 2, 8], "state": "minecraft:stone_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]"}
+    ],
+    "ridge": [
+      {"box": [-2, 0, 5, 2, 0, 11], "state": "minecraft:stone"},
+      {"box": [-2, 1, 6, 2, 1, 10], "state": "minecraft:stone"},
+      {"box": [-2, 2, 7, 2, 2, 9], "state": "minecraft:stone"},
+      {"box": [-2, 3, 8, 2, 3, 8], "state": "minecraft:stone"}
+    ]
+  }
+}

@@ -219,6 +219,12 @@ class Bridge:
             time.sleep(0.015)
         raise TimeoutError(op)
 
+    def take(self, plan, *, mode, variant="A", out=None):
+        """Record an explicit, disposable benchmark scene and verify the evidence."""
+        from .takes import run
+
+        return run(self, plan, mode=mode, variant=variant, out=out)
+
     def step(
         self,
         ticks=1,

@@ -54,6 +54,14 @@ def run(argv=None):
         from .operations import describe
 
         return describe()
+    if args.operation == "range-review":
+        from .range_review import command
+
+        return command(rest, args.name, args.timeout)
+    if args.operation == "take":
+        from .takes import command
+
+        return command(rest, args.name, args.timeout)
     if args.operation == "prop-timeline":
         from .prop_timeline import command
 

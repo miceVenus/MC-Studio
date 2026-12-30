@@ -127,6 +127,7 @@ public class StudioModel<T extends LivingEntity> extends EntityModel<T> {
                && snapshot.moving==(pace>.025f)) {
                 int i=0;
                 for(var p:rig.values())p.copyFrom(snapshot.parts.get(i++));
+                if(frame!=null)frame.reusePose(snapshot.exactTime);
                 return;
             }
             snapshot.bucket=bucket;snapshot.tier=tier;snapshot.strike=strike;
@@ -156,6 +157,7 @@ public class StudioModel<T extends LivingEntity> extends EntityModel<T> {
     }
     @Override public void renderToBuffer(PoseStack ps,VertexConsumer v,int light,int overlay,int color) {
         submit(false,ps,v,light,overlay,color);
+        if(frame!=null)frame.submitted(meshKey/4,light);
     }
     private void submit(boolean glow,PoseStack ps,VertexConsumer v,int light,int overlay,int color){
         if(!measuring){mesh(glow).render(rig,ps,v,light,overlay,color);return;}

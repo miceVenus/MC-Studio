@@ -149,6 +149,8 @@ public final class GameBridge {
         }
         result.add("photo",obj("installed",true,"version",1,"spaces",List.of("arena","world"),
                 "actions",List.of("frame","waitFor","sync","captureEvents","terrain"),"limits",obj("clients",1,"timeoutFrames",600,"captureLimit",180)));
+        result.add("take_probe",obj("installed",true,"version",1,"actions",List.of("arm","stop","status","toggle"),
+                "matrices","camera_relative","fixture","minecraft:sheep","preset","benchmark"));
         result.add("profile_frames",obj("installed",true,"version",1,"clock","wall","maxSubjects",128,"modelTiming",true,
                 "maxCamera",160,"scene",true,"sceneFenced",true));
         result.add("grid",GridSampler.capabilities());

@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="battlerange"
+version="1.0.0"
+displayName="BattleStudio World Arena probe"
+description="Controlled beam experiments in a disposable GameBridge lab."
+
+[[dependencies.battlerange]]
+modId="gamebridge"
+type="required"
+versionRange="[0.1.0,)"
+ordering="AFTER"
+side="BOTH"
