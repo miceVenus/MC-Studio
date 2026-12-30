@@ -19,6 +19,11 @@ TOOL = {
 
 # Refer to native tools by name so the guide never needs a second schema registry.
 WORKFLOWS = {
+    "music": (
+        "music_doctor music_new music_inspect music_write music_validate music_analyze music_mix_report music_render music_preview music_export",
+        "Use an ID or a workspace-relative .muser.json. Inspect with full=true to edit a copy. "
+        "Use fresh output paths. Preview compares mixes offline. Export writes a separate assets tree.",
+    ),
     "prop": (
         "prop_init prop_inspect prop_probe prop_patch prop_history prop_restore prop_validate prop_render prop_extract prop_catalog prop_export prop_compare",
         "Use prop_inspect for revision and paths. Try a dry patch first, then supply expect and dry_run=false. Confirm poses with prop_probe and compare the catalog to an in-game snapshot.",
@@ -218,6 +223,7 @@ def lookup(server, topic=""):
             "ok": True,
             "modules": modules,
             "topics": list(topics),
+            "unavailable": server.unavailable,
             "next": "Pass a module name for a workflow or a tool name for inputSchema and an example.",
         }
     if key == "combat" and key in modules:
@@ -268,6 +274,10 @@ def lookup(server, topic=""):
             from .combat import EXAMPLES as combat_examples
 
             result["example"] = combat_examples[key]
+        elif server.routes[key] == "music":
+            result.update(
+                example=server.music.EXAMPLES[key], cli="mcstudio music " + key[6:].replace("_", "-")
+            )
         elif key in OPERATIONS:
             op = OPERATIONS[key]
             result.update(example=op.example, cli=f"mcstudio {op.module} {op.command}")

@@ -25,6 +25,15 @@ def inventory():
 def doctor(*, check_browser=False):
     from .diagnostics import environment
 
+    try:
+        from MusicStudio.engine import find_muser
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"MusicStudio", "MusicStudio.engine"}:
+            raise
+        muser = False
+    else:
+        muser = find_muser() is not None
+
     configure()
     modules = {key: find_spec(item[1].split(".")[0]) is not None for key, item in MODULES.items()}
     deps = {name: find_spec(name) is not None for name in ("PIL", "yaml", "playwright", "imageio_ffmpeg")}
@@ -51,7 +60,10 @@ def doctor(*, check_browser=False):
         "dependencies": deps,
         "examples": assets,
         "entityRuntime": runtime,
-        "optional": {name: bool(shutil.which(name)) for name in ("node", "java", "javac", "gradle")},
+        "optional": {
+            **{name: bool(shutil.which(name)) for name in ("node", "java", "javac", "gradle")},
+            "muser": muser,
+        },
     }
 
 

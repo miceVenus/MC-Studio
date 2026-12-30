@@ -1,10 +1,10 @@
 # MC Studio
 
-**本项目含 AI 量为 100%。**
+**[当前版本 0.4.0](CHANGELOG.md)** · **本项目含 AI 量为 100%。**
 
 > **目前仅确认 MC Studio 在 Windows 上可正常使用。** Linux、macOS 等其他平台的兼容性仍待验证。
 
-MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工具。用同一个工作区制作自定义方块、设计建筑、地形和实体，把动作与特效对齐，再用战斗场景检查命中时机。七个模块共用 `mcstudio` 命令和一个 MCP 服务。
+MC Studio 是一套面向 AI Agent 的 Minecraft Java 版模组开发工具。Agent 用代码和结构化文本描述模型、建筑、特效与战斗规则，运行命令生成预览，再根据校验报告修改源文件。八个模块共用一个工作区、一条 `mcstudio` 命令和一个 MCP 服务。
 
 | 模块 | 统一命令 | 负责的工作 |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工�
 | [WorldStudio](WorldStudio/README.md) | `mcstudio world` | 地形、有限地图、选址、分区检查和实机回读对比 |
 | [BattleStudio](BattleStudio/README.md) | `mcstudio battle` | 战斗场景、伤害判定、回放与批量回归 |
 | [GameBridge](GameBridge/README.md) | `mcstudio bridge` | 实验计划、连接游戏、截图和区块采样 |
+| [MusicStudio](MusicStudio/README.md) | `mcstudio music` | muser 原生工程、混音分析、A/B 试听和 Minecraft 音频资源导出 |
 
 ## 快速上手
 
@@ -22,11 +23,14 @@ MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工�
 
 ```sh
 python -m pip install -e .
+mcstudio --version
 mcstudio doctor
 mcstudio guide
 mcstudio guide combat
 mcstudio demo work/crab
 ```
+
+从 0.3.0 升级时，重新运行 `python -m pip install -e .` 生成 `propstudio` 和 `musicstudio` 命令。`mcstudio --version` 应返回 `mcstudio 0.4.0`。
 
 水晶螃蟹示例可以离线运行。打开 `work/crab/report.json`，查看第 16 tick 的攻击预警和第 24 tick 的命中是否对齐。打开 `work/crab/out/site/plan.html`，查看场地、地形和流光路径。再次运行时请换一个新目录。
 
@@ -46,7 +50,11 @@ mcstudio --root work/reef entity validate crystal_crab --strict
 mcstudio mcp --root work/reef --modules entity vfx battle
 ```
 
-最后一条命令启动供 Agent 连接的 MCP 服务。省略 `--modules` 可加载全部七个模块。实机验证需另行准备 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21。
+最后一条命令启动供 Agent 连接的 MCP 服务。省略 `--modules` 可加载八个模块、共享战斗时间轴和指南。显式选择模块时，把 `combat` 加入列表可启用时间轴，追加 `--guide` 可查询已启用工具的参数与示例。实机验证需另行准备 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21。
+
+用 `mcstudio guide drawer` 查看交互抽屉的建模和修改步骤。用 `mcstudio guide linked` 查看弹幕、光束和动态掩体如何共用一个时钟。更多离线联调示例见 [Agent 调用指南](docs/agents.md)。
+
+用 `mcstudio guide music` 查看编曲工作流。用 `mcstudio --root work/reef music new cue` 创建试音工程。新建和检查引用可离线完成。渲染需要单独安装 [muser](MusicStudio/README.md)，可用 `mcstudio music doctor` 检查。
 
 已有 WEB-Atlas 导出目录时，用 `mcstudio --root work/reef assets import --from exports/observatory --catalog registries/blocks.json` 预检。默认只读，确认后只新增文件。用 `mcstudio --root work/reef assets status` 离线查看素材来源和本地改动。详见[素材导入与冲突处理](docs/assets.md)。
 

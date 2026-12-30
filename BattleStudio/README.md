@@ -299,6 +299,7 @@ JSON 用例会重置实验场。YAML 通过显式的 `arena` 步骤控制场地�
 | PropStudio | 制作交互方块和机关，检查掩体开合时机 |
 | VFXStudio | 设计战斗特效与时间轴，衔接骨骼挂点和技能事件 |
 | WorldStudio | 设计地形和世界生成规则，检查场景空间 |
+| MusicStudio | 编排配乐、对比混音并导出游戏音频资源 |
 
 这些模块在 [MC Studio](../README.md) 中共同维护。
 

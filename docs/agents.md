@@ -29,6 +29,8 @@ mcstudio guide prop_timeline --modules bridge
 mcstudio guide entity_check
 mcstudio guide combat
 mcstudio guide combat_sample
+mcstudio guide music
+mcstudio guide music_export --modules music
 mcstudio guide linked
 mcstudio guide battle_barrage
 mcstudio guide entity_arena_handoff
@@ -67,7 +69,7 @@ mcstudio guide player --modules vfx
 }
 ```
 
-删除 `--modules` 及后面的模块名会开放全部七个模块。服务在 `tools/list` 和 `tools/call` 两处都检查启用列表。各模块保留自己的工具名称、参数和返回内容。命令行退出码和原始输出也由对应模块定义。
+删除 `--modules` 及后面的模块名会开放全部八个模块。服务在 `tools/list` 和 `tools/call` 两处都检查启用列表。各模块保留自己的工具名称、参数和返回内容。命令行退出码和原始输出也由对应模块定义。
 
 `mcstudio mcp` 与 VFXStudio、WorldStudio 的独立 MCP 入口共用[消息收发逻辑](../studio_common/mcp_transport.py)。每行一条 UTF-8 JSON 消息，单行上限为 8 MiB，含行结束符。遇到编码错误、JSON 解析失败或超长行时，服务返回 `-32700`，从下一行继续处理。无效请求返回 `-32600`，没有 `id` 的有效通知无需响应。
 
@@ -76,6 +78,7 @@ mcstudio guide player --modules vfx
 | 给建筑加入新方块 | `prop block` | `prop_init`、`prop_validate`、`prop_catalog`、`prop_export` |
 | 水晶螃蟹动作与攻击预警 | `entity vfx battle` | `entity_check`、`entity_handoff`、`vfx_link`、`battle_check` |
 | 建筑、选址和路径特效 | `block world vfx` | `list_scenes`、`scene_guide`、`world_guide`、`vfx_guide` |
+| 制作与对比配乐 | [`music`](../MusicStudio/README.md) | `music_doctor`、`music_new`、`music_inspect`、`music_write`、`music_mix_report`、`music_preview`、`music_export` |
 | 连接已有实验实例 | `bridge`，按需再加其他模块 | `studio_guide`、`lab_status`、`lab_sample_grid` |
 
 `--name` 默认选择 `lab` 会话。需要调用 `lab_*`、`battle_run`、实机动作检查等工具时，先确认目标实例与存档。部分实体和战斗操作也会连接 GameBridge，模块筛选只限制工具入口。请使用可信的本地工程，详情见 [本地数据说明](../SECURITY.md)。

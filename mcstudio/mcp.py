@@ -17,11 +17,23 @@ class Server:
         self.routes = {}
         self.tools = []
         self.schemas = {}
+        self.unavailable = {}
         selected = set(modules)
         if "combat" in selected:
             self.adapters = adapters
             for tool in combat.TOOLS:
                 self.register(tool, "combat")
+        if "music" in selected:
+            try:
+                api = import_module("MusicStudio.api")
+            except ModuleNotFoundError as exc:
+                if exc.name not in {"MusicStudio", "MusicStudio.api", "MusicStudio.engine"}:
+                    raise
+                self.unavailable["music"] = f"Missing {exc.name}. Install the complete MusicStudio package."
+            else:
+                self.music = api
+                for tool in api.TOOLS:
+                    self.register(tool, "music")
         if selected & {"bridge", "battle", "entity"}:
             from gamebridge.mcp import Server as BridgeServer
 
@@ -85,14 +97,18 @@ class Server:
         if module in ("bridge", "battle", "entity") and name not in offline.OPERATIONS:
             return self.bridge.receive(req)
         if error := argument_error(name, self.schemas[name], args):
+            if module == "music":
+                error["example"] = self.music.EXAMPLES[name]
             if name in offline.OPERATIONS:
                 error["example"] = offline.OPERATIONS[name].example
             return transport.success(req["id"], error_result(error))
-        if module in ("mcstudio", "combat") or name in offline.OPERATIONS:
+        if module in ("mcstudio", "combat", "music") or name in offline.OPERATIONS:
             if name in offline.OPERATIONS:
                 result = offline.run(self.root, name, args)
             elif module == "combat":
                 result = combat.run(self.root, name, args, adapters=self.adapters)
+            elif module == "music":
+                result = self.music.run(self.root, name, args)
             else:
                 result = guide.lookup(self, **args)
             return transport.success(

@@ -46,9 +46,10 @@ class UnifiedStudio(unittest.TestCase):
 
     def test_list_and_doctor(self):
         names = {m["command"] for m in json.loads(run("list"))["modules"]}
-        self.assertEqual(names, {"battle", "entity", "block", "prop", "bridge", "vfx", "world"})
+        self.assertEqual(names, {"battle", "entity", "block", "prop", "bridge", "vfx", "world", "music"})
         info = json.loads(run("doctor"))
         self.assertTrue(info["ok"])
+        self.assertIn("muser", info["optional"])
         env = info["environment"]
         self.assertNotIn("test", env["capture"])
         self.assertTrue(env["gradle"]["wrappers"])
@@ -161,6 +162,7 @@ class UnifiedStudio(unittest.TestCase):
             ("bridge", "check", "GameBridge/examples/expedition.yaml"),
             ("vfx", "guide"),
             ("world", "guide"),
+            ("music", "new", "soundcheck"),
         ):
             with self.subTest(module=key):
                 reply = json.loads(run("--root", self.root, key, *args))

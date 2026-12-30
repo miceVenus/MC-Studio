@@ -16,6 +16,7 @@ MODULES = {
     "vfx": ("VFXStudio", "VFXStudio.__main__", "run", "Effects, timelines and telegraphs"),
     "world": ("WorldStudio", "WorldStudio.__main__", "run", "Terrain, dimensions and placement"),
     "bridge": ("GameBridge", "gamebridge.cli", "main", "Game sessions and world readback"),
+    "music": ("MusicStudio", "MusicStudio.__main__", "run", "muser scores, mix reports and Minecraft audio"),
 }
 PACKAGE = Path(__file__).resolve().parent
 CHECKOUT = (PACKAGE.parent / "GameBridge/gamebridge/cli.py").is_file()
@@ -83,6 +84,7 @@ def create(folder):
         "scenes",
         "VFXStudio",
         "WorldStudio",
+        "MusicStudio",
     ):
         (root / name).mkdir(parents=True)
     for name, data in files.items():

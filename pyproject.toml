@@ -25,11 +25,12 @@ battlestudio = "mcstudio.cli:battle"
 gamebridge = "mcstudio.cli:bridge"
 vfxstudio = "VFXStudio.__main__:run"
 worldstudio = "WorldStudio.__main__:run"
+musicstudio = "MusicStudio.__main__:run"
 
 [tool.setuptools]
 packages = [
     "mcstudio", "mcstudio._assets", "mcstudio.assets", "mcstudio.combat", "studio_common", "VFXStudio", "WorldStudio",
-    "WorldStudio.vanilla", "blockstudio", "blockstudio.manual", "entitystudio",
+    "WorldStudio.vanilla", "MusicStudio", "blockstudio", "blockstudio.manual", "entitystudio",
     "battlestudio", "battlestudio._protocol", "gamebridge", "propstudio",
 ]
 include-package-data = false
@@ -73,6 +74,7 @@ battlestudio = ["*.html"]
 studio_common = ["*.cjs", "*.js", "*.css"]
 VFXStudio = ["*.cjs", "*.js", "*.html", "*.css", "embed/*.java", "embed/USAGE.md", "qa/*.java"]
 WorldStudio = ["*.js", "*.html", "*.css"]
+MusicStudio = ["preview.html"]
 "WorldStudio.vanilla" = ["VanillaProbe.java"]
 
 [tool.ruff]
