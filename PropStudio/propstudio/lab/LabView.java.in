@@ -1,0 +1,68 @@
+package @PACKAGE@;
+
+import com.google.gson.JsonObject;
+import java.util.concurrent.CompletableFuture;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+import static @PACKAGE@.PropLab.*;
+
+final class LabView {
+    private static CompletableFuture<Void> reload;
+
+    static JsonObject dispatch(Entity subject, JsonObject a) {
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
+        var pages = MotionClient.LEVELS.get(level);
+        String action = a.get("action").getAsString();
+        if ("reload".equals(action)) {
+            require(reload == null || reload.isDone(),"Already reloading");
+            reload = mc.reloadResourcePacks();
+            return row("started",true);
+        }
+        if ("inspect".equals(action)) {
+            var pos = BlockPos.containing(vector(a,"worldPos"));
+            var part = field(a,"part","main");
+            var hit = MotionRay.pick(mc.player);
+            var out = row("gameTime",level.getGameTime(),"region",
+                hit == null || hit.definition() == null ? "" : hit.definition().name(),
+                "screen", mc.screen == null ? "" : mc.screen.getClass().getSimpleName());
+            if (level.getBlockEntity(pos) instanceof FixtureData data && data.motion != null) {
+                Motion m = data.motion;
+                var t = m.get(part);
+                if (t != null) out.add("part",row("instance",m.instance,"revision",t.revision,"open",t.target,
+                    "moving",t.moving,"phase",t.phase(level.getGameTime(),0),
+                    "present",t.present,"display",t.display!=null,"attached",m.loaded));
+            }
+            return out;
+        }
+        require("pages".equals(action),"Unknown client probe");
+        boolean ready = reload == null || (reload.isDone() && !reload.isCompletedExceptionally());
+        int count = 0, ber = 0;
+        if (a.has("block")) {
+            var b = StudioProps.block(a.get("block").getAsString());
+            var base = BlockPos.containing(vector(a,"worldPos"));
+            int n = count(a,"count",1000);
+            require(n >= 1 && n <= 1000,"Expected 1..1000");
+            boolean rooms = "rooms".equals(field(a,"layout","open"));
+            for (int i=0;i<n;i++) {
+                BlockPos pos = cell(base,i,rooms);
+                if (level.getBlockState(pos).is(b)) count++;
+                BlockEntity d = level.getBlockEntity(pos);
+                if (d != null && mc.getBlockEntityRenderDispatcher().getRenderer(d)!=null) ber++;
+            }
+        }
+        var out = row("cells",count,"renderers",ber,"ready",ready,"roots",pages==null ? 0 : pages.roots.size());
+        if (pages != null) {
+            out.add("totals",row("frames",pages.frames,"uploads",pages.uploads,"draws",pages.draws,
+                "vertices",pages.vertices,"evaluations",pages.evaluations));
+            out.add("frame",row("submissions",pages.submissions,"rebuilt",pages.rebuilt,"animated",pages.animated,
+                "stationary",pages.stationary,"icons",pages.iconsDrawn,"fallback",pages.fallback,
+                "active",pages.activeCount,"displays",pages.displays));
+        }
+        return out;
+    }
+}

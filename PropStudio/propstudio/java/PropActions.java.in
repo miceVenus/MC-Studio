@@ -1,0 +1,57 @@
+package @PACKAGE@;
+
+import java.util.Optional;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Host integration for @NAMESPACE@. All actions and queries run on the logical server thread.
+ * An actor may be null for automation, projectile owners and delayed events.
+ */
+public final class PropActions {
+    private PropActions() {}
+
+    public record Action(ServerLevel level, BlockPos pos, Entity actor, String block,
+                         String type, String region, String part) {}
+
+    public interface Hooks {
+        /** Return false to prevent the action. Do not mutate the world during this check. */
+        default boolean allow(Action action) { return true; }
+        /** Return true when the host handles a region with action "host". */
+        default boolean handle(Action action) { return false; }
+        /** Observe successful changes. Delayed motion events carry the part name. */
+        default void changed(Action action) {}
+    }
+
+    static volatile Hooks hooks = new Hooks() {};
+
+    public static void setHooks(Hooks listener) {
+        hooks = java.util.Objects.requireNonNull(listener);
+    }
+
+    static StudioFixture get(ServerLevel level, BlockPos pos) {
+        if (!level.getServer().isSameThread()) throw new IllegalStateException("Use the server thread");
+        if (!level.hasChunkAt(pos)) return null;
+        return level.getBlockState(pos).getBlock() instanceof StudioFixture prop ? prop : null;
+    }
+
+    /** Convert an authored point to absolute world coordinates without loading chunks. */
+    public static Optional<Vec3> socket(ServerLevel level, BlockPos pos, String name) {
+        StudioFixture prop = get(level, pos);
+        if (prop == null) return Optional.empty();
+        var socket = prop.sockets.get(name);
+        if (socket == null) return Optional.empty();
+        var point = socket.point();
+@SOCKET@
+        return Optional.of(StudioFixture.worldPoint(level.getBlockState(pos), pos, point));
+    }
+@SEAT@
+@STORAGE@
+@MOTION@
+}

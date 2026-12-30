@@ -1,0 +1,26 @@
+    /** Captured on the server. A revision belongs to exactly one part and one loaded block instance. */
+    public record State(long instance, long revision, boolean goalOpen, boolean moving,
+                        int phase, int length, long dueTick, long inventoryRevision) {}
+
+    public static Optional<State> state(ServerLevel level, BlockPos pos, String part) {
+        var data = FixtureData.get(level, pos);
+        if (data == null || data.motion == null) return Optional.empty();
+        Motion m = data.motion;
+        var t = m.get(part);
+        if (t == null) return Optional.empty();
+        return Optional.of(new State(m.identity(), t.revision, t.target, t.moving,
+            (int)t.phase(level.getGameTime(), 0), t.part.length, t.moving ? t.due() : -1, data.contentVersion));
+    }
+
+    /** Trusted automation and quest logic. Player gestures use a server-side ray check instead. */
+    public static boolean request(ServerLevel level, BlockPos pos, String part, boolean open,
+                                  long instance, long expectedRevision) {
+        var data = FixtureData.get(level, pos);
+        return data != null && data.motion != null &&
+            data.motion.request(level, null, "host", part, open, instance, expectedRevision);
+    }
+
+    public static int pending(ServerLevel level) {
+        if (!level.getServer().isSameThread()) throw new IllegalStateException("Use the server thread");
+        return MotionTimers.size(level);
+    }

@@ -1,6 +1,6 @@
 # studio_common
 
-[MC Studio](../README.md) 的内部共享包，随六个模块一起安装和发布。VFXStudio 与 WorldStudio 共用这里的项目格式、编辑器与运行工具，统一命令和 MCP 入口位于 [mcstudio](../mcstudio/)。
+[MC Studio](../README.md) 的内部共享包，随合集安装和发布。VFXStudio 与 WorldStudio 共用这里的项目格式、编辑器与运行工具，统一命令和 MCP 入口位于 [mcstudio](../mcstudio/)。
 
 | 文件 | 职责 |
 | --- | --- |

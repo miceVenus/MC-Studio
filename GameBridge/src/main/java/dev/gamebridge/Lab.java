@@ -263,7 +263,7 @@ final class Lab {
         return switch(op) {
             case "help" -> obj("operations",List.of("status","reset","freeze","step","speed","resume","time","weather","profile_frames",
                 "spawn","player","act","move","modify","remove","hurt","inspect","list","attach","plugin",
-                "block","region","camera","photo","trace","events","save","stop","grid","layout",
+                "block","region","camera","photo","trace","events","prop_timeline","save","stop","grid","layout",
                 "dimension","teleport","control","input","observe","stimulus"));
             case "control","stimulus" -> travel.control(op,a);
             case "grid" -> grid.command(a);
@@ -345,6 +345,16 @@ final class Lab {
                 yield obj("applied",applied,"entity",describe(e));
             }
             case "plugin" -> plugin(a);
+            case "prop_timeline" -> {
+                var fn=bridge.propTimelines.get(str(a,"plugin"));
+                check(fn!=null,"Missing PropStudio timeline. Load a matching --lab or --timeline build.");
+                var args=a.deepCopy();
+                if (a.has("pos")) {
+                    check(!a.has("worldPos"),"Use pos or worldPos");
+                    args.add("worldPos",GSON.toJsonTree(vec(Vec3.atLowerCornerOf(Arena.at(a,"pos")))));
+                }
+                yield fn.apply(observer,args);
+            }
             case "trace" -> trace.start(a);
             case "events" -> trace.page(a);
             default -> throw new IllegalArgumentException("Unknown operation: "+op);

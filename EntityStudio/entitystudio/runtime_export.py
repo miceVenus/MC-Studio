@@ -5,11 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import tempfile
 from pathlib import Path
 
-from ._shared import java_names
+from ._shared import java_names, neoforge
 from .compiler import compile_one, home, publish_atomic
 from .motion import compile_graph
 from .schema import encode, require
@@ -34,8 +33,7 @@ final class StudioDebug {
 def validate_ids(namespace, package, mode, target):
     require(
         re.fullmatch("[a-z][a-z0-9_]{1,63}", namespace)
-        and namespace
-        not in {"minecraft", "neoforge", "java", "entitystudio", "gamebridge"},
+        and namespace not in {"minecraft", "neoforge", "java", "entitystudio", "gamebridge"},
         "Expected a new NeoForge mod ID",
     )
     require(
@@ -45,9 +43,7 @@ def validate_ids(namespace, package, mode, target):
     require(mode in ("standalone", "replace", "embedded"), "Unknown export mode")
     if mode == "replace":
         require(
-            target
-            and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", target)
-            and target != "minecraft:player",
+            target and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", target) and target != "minecraft:player",
             "Expected registered non-player LivingEntity ID in --target",
         )
     else:
@@ -102,9 +98,7 @@ def render_sources(root, package, namespace, key, mode, target, motion):
                 .replace("@REGISTER@", REGISTER if target else "")
                 .replace(
                     "@SUBSCRIBER@",
-                    '@EventBusSubscriber(modid="@NS@",value=Dist.CLIENT)'
-                    if target
-                    else "",
+                    '@EventBusSubscriber(modid="@NS@",value=Dist.CLIENT)' if target else "",
                 )
             )
             text = (
@@ -112,9 +106,7 @@ def render_sources(root, package, namespace, key, mode, target, motion):
                 .replace("@TARGET@", target or "")
                 .replace("@NS@", namespace)
             )
-        text = text.replace("dev.entitystudio", package).replace(
-            "/entitystudio/", "/" + namespace + "/"
-        )
+        text = text.replace("dev.entitystudio", package).replace("/entitystudio/", "/" + namespace + "/")
         save(dst / f.relative_to(base), text)
 
 
@@ -130,20 +122,11 @@ def gradle_project(root, namespace, package, mode, key):
         root / "src/main/resources/META-INF/LICENSE-EntityStudio.txt",
         (runtime.parent / "LICENSE").read_bytes(),
     )
-    for wrapper in ("gradlew", "gradlew.bat", "gradle.properties"):
-        shutil.copy2(runtime / wrapper, root / wrapper)
+    files = neoforge.project_files(namespace, package, "0.1.0", runtime=runtime)
+    build = files.pop("build.gradle").decode()
+    for path, data in files.items():
+        save(root / path, data)
     (root / "gradlew").chmod(0o755)
-    shutil.copytree(runtime / "gradle/wrapper", root / "gradle/wrapper")
-    save(
-        root / "settings.gradle",
-        (runtime / "settings.gradle")
-        .read_text("utf8")
-        .replace("'entitystudio'", f"'{namespace}'"),
-    )
-    build = (runtime / "build.gradle").read_text("utf8").split("def authoring")[0]
-    build = build.replace("dev.entitystudio", package).replace(
-        "mods { entitystudio {", f"mods {{ create('{namespace}') {{"
-    )
     # A separate source root makes the verification host impossible to copy accidentally with src/main.
     prefix = "src/main" if mode == "standalone" else "verify"
     if mode != "standalone":
@@ -156,20 +139,12 @@ def gradle_project(root, namespace, package, mode, key):
             + '")\npublic final class VerificationHost {}\n'
         )
         save(
-            root
-            / prefix
-            / "java"
-            / Path(*package.split("."))
-            / "VerificationHost.java",
+            root / prefix / "java" / Path(*package.split(".")) / "VerificationHost.java",
             host,
         )
     save(root / "build.gradle", build)
-    toml = (runtime / "src/main/resources/META-INF/neoforge.mods.toml").read_text(
-        "utf8"
-    )
-    toml = toml.replace("entitystudio", namespace).replace(
-        "EntityStudio Creatures", namespace + " / " + key
-    )
+    toml = (runtime / "src/main/resources/META-INF/neoforge.mods.toml").read_text("utf8")
+    toml = toml.replace("entitystudio", namespace).replace("EntityStudio Creatures", namespace + " / " + key)
     # An exported project can also contain assets licensed by someone else.
     toml = toml.replace('license="MIT"', 'license="MIT (EntityStudio runtime only)"')
     save(root / prefix / "resources/META-INF/neoforge.mods.toml", toml)
@@ -191,9 +166,7 @@ def export_runtime(
 ):
     validate_ids(namespace, package, mode, target)
     graph = compile_graph(data, motion) if motion is not None else None
-    info, _rig, files = compile_one(
-        data, performance=performance, groups=groups, graph=graph
-    )
+    info, _rig, files = compile_one(data, performance=performance, groups=groups, graph=graph)
     key = info["texture"]
     mod_id = namespace + ":" + key
     dest = Path(out or home() / "out/runtime" / namespace / key / mode).absolute()
@@ -208,14 +181,10 @@ def export_runtime(
         root = Path(temp) / "project"
         resources = root / "src/main/resources"
         for path, content in files.items():
-            if mode != "standalone" and (
-                "/neoforge/" in path or "/loot_table/" in path
-            ):
+            if mode != "standalone" and ("/neoforge/" in path or "/loot_table/" in path):
                 continue
             if path.endswith(".json"):
-                content = content.replace(
-                    encode(data["id"]).strip(), encode(mod_id).strip()
-                )
+                content = content.replace(encode(data["id"]).strip(), encode(mod_id).strip())
             save(resources / path.replace("entitystudio/", namespace + "/", 1), content)
         if graph is not None:
             save(resources / namespace / "motion" / (key + ".json"), encode(graph))
@@ -258,16 +227,12 @@ def export_runtime(
             "target": target,
             "motion": bool(graph),
             "files": {
-                p.relative_to(root).as_posix(): hashlib.sha256(
-                    p.read_bytes()
-                ).hexdigest()
+                p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in sorted(root.rglob("*"))
                 if p.is_file()
             },
         }
-        save(
-            root / "manifest.json", json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
-        )
+        save(root / "manifest.json", json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
         publish_atomic(root, dest, replace=False)
     result = {
         "project": str(dest),
@@ -280,7 +245,5 @@ def export_runtime(
     if build:
         from .toolchain import build as assemble
 
-        result["jar" if mode == "standalone" else "verificationJar"] = str(
-            assemble(dest, offline=offline)
-        )
+        result["jar" if mode == "standalone" else "verificationJar"] = str(assemble(dest, offline=offline))
     return result

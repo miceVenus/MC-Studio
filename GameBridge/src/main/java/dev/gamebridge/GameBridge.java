@@ -26,6 +26,7 @@ import static dev.gamebridge.Jsons.*;
 public final class GameBridge {
     static final Logger LOG=LogUtils.getLogger();
     final Map<String,BiFunction<Entity,JsonObject,JsonObject>> plugins=new ConcurrentHashMap<>();
+    final Map<String,BiFunction<Entity,JsonObject,JsonObject>> propTimelines=new ConcurrentHashMap<>();
     final Map<String,BiFunction<Entity,JsonObject,JsonObject>> clientPlugins=new ConcurrentHashMap<>();
     final Map<String,JsonObject> descriptions=new ConcurrentHashMap<>();
     private record Observation(String trace,String plugin,JsonObject data) {}
@@ -87,9 +88,14 @@ public final class GameBridge {
 
     @SuppressWarnings("unchecked")
     private void plugins(InterModProcessEvent event) {
-        InterModComms.getMessages("gamebridge", Set.of("lab.v1","lab.client.v1","lab.capabilities.v1")::contains).forEach(msg->{
+        InterModComms.getMessages("gamebridge", Set.of("lab.v1","lab.client.v1","lab.capabilities.v1","lab.prop.v1")::contains).forEach(msg->{
             String name=msg.senderModId();
             try {
+                // A host may already provide its own lab.v1 adapter for gameplay commands.
+                if ("lab.prop.v1".equals(msg.method())) {
+                    propTimelines.put(name,(BiFunction<Entity,JsonObject,JsonObject>)msg.messageSupplier().get());
+                    return;
+                }
                 if ("lab.capabilities.v1".equals(msg.method())) {
                     descriptions.put(name,((JsonObject)msg.messageSupplier().get()).deepCopy());
                     return;
@@ -130,18 +136,21 @@ public final class GameBridge {
     JsonObject capabilities() {
         var result=new JsonObject();
         var names=new TreeSet<>(plugins.keySet());
+        names.addAll(propTimelines.keySet());
         names.addAll(clientPlugins.keySet());
         names.addAll(List.of("entitystudio","vfxstudio"));
         for (String name:names) {
             var desc=descriptions.getOrDefault(name,obj("version",1,"actions",List.of(),"spaces",List.of())).deepCopy();
-            desc.addProperty("installed",plugins.containsKey(name)||clientPlugins.containsKey(name));
+            desc.addProperty("installed",plugins.containsKey(name)||clientPlugins.containsKey(name)||propTimelines.containsKey(name));
             desc.addProperty("server",plugins.containsKey(name));
             desc.addProperty("client",clientPlugins.containsKey(name));
+            if (propTimelines.containsKey(name)) desc.addProperty("propTimeline",1);
             result.add(name,desc);
         }
         result.add("photo",obj("installed",true,"version",1,"spaces",List.of("arena","world"),
                 "actions",List.of("frame","waitFor","sync","captureEvents","terrain"),"limits",obj("clients",1,"timeoutFrames",600,"captureLimit",180)));
-        result.add("profile_frames",obj("installed",true,"version",1,"clock","wall","maxSubjects",128,"modelTiming",true,"maxCamera",160));
+        result.add("profile_frames",obj("installed",true,"version",1,"clock","wall","maxSubjects",128,"modelTiming",true,
+                "maxCamera",160,"scene",true,"sceneFenced",true));
         result.add("grid",GridSampler.capabilities());
         result.add("dimension",obj("installed",true,"version",1,"actions",List.of("list","enter","teleport"),"spaces",List.of("arena","world")));
         result.add("input",obj("installed",true,"version",1,"actions",List.of("aim","press","release","hold","click","clear","crosshair","keys"),"clock","client tick"));

@@ -19,6 +19,7 @@ dependencies = ["Pillow>=10", "imageio-ffmpeg>=0.5", "playwright>=1.49", "PyYAML
 [project.scripts]
 mcstudio = "mcstudio.cli:main"
 blockstudio = "mcstudio.cli:block"
+propstudio = "mcstudio.cli:prop"
 entitystudio = "mcstudio.cli:entity"
 battlestudio = "mcstudio.cli:battle"
 gamebridge = "mcstudio.cli:bridge"
@@ -27,14 +28,15 @@ worldstudio = "WorldStudio.__main__:run"
 
 [tool.setuptools]
 packages = [
-    "mcstudio", "mcstudio._assets", "studio_common", "VFXStudio", "WorldStudio",
+    "mcstudio", "mcstudio._assets", "mcstudio.assets", "studio_common", "VFXStudio", "WorldStudio",
     "WorldStudio.vanilla", "blockstudio", "blockstudio.manual", "entitystudio",
-    "battlestudio", "battlestudio._protocol", "gamebridge",
+    "battlestudio", "battlestudio._protocol", "gamebridge", "propstudio",
 ]
 include-package-data = false
 
 [tool.setuptools.package-dir]
 blockstudio = "BlockStudio/blockstudio"
+propstudio = "PropStudio/propstudio"
 "blockstudio.manual" = "BlockStudio/docs"
 entitystudio = "EntityStudio/entitystudio"
 battlestudio = "BattleStudio/battlestudio"
@@ -46,6 +48,7 @@ version = {attr = "studio_common.__version__"}
 
 [tool.setuptools.package-data]
 blockstudio = ["view/*.html", "view/*.js", "view/*.css", "*.json"]
+propstudio = ["view/*.html", "view/*.js", "view/*.css", "java/*.java.in", "lab/*.java.in"]
 "blockstudio.manual" = ["*.md"]
 entitystudio = ["*.html", "*.md", "*.js", "*.css", "java/*.java.in"]
 battlestudio = ["*.html"]
@@ -73,7 +76,7 @@ WorldStudio = ["*.js", "*.html", "*.css"]
 [tool.ruff]
 target-version = "py311"
 line-length = 110
-src = [".", "BattleStudio", "BlockStudio", "EntityStudio", "GameBridge"]
+src = [".", "BattleStudio", "BlockStudio", "EntityStudio", "GameBridge", "PropStudio"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B023"]

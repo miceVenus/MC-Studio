@@ -12,6 +12,25 @@
 
 [WorldStudio 增量复拍与 BlockStudio 实走](REVIEW.md) · [离线协议检查](tests/test_world_review.py)
 
+## L2 机关时间轴
+
+用 [PropStudio](../PropStudio/README.md) 的 `--timeline` 或 `--lab` 构建启动隔离实例。`status.capabilities.<模组 ID>.propTimeline` 为 `1` 表示支持。每个模组只观察一个位置，默认关闭。下面以 `workshop` 为例，先开始观察，在游戏中操作抽屉，再停止并保存。
+
+```sh
+mcstudio bridge --name props prop-timeline start --plugin workshop --pos 0 0 0
+mcstudio bridge --name props prop-timeline read --plugin workshop
+mcstudio bridge --name props prop-timeline stop --plugin workshop -o trace.json
+mcstudio bridge prop-timeline replay trace.json
+```
+
+`--pos` 以实验场为原点。实际地图用 `--world-pos -30 77 148` 传当前维度的绝对方块坐标。记录固定在开始时的维度和坐标，玩家离开依然有效。`read` 也可带 `-o`，既有文件受保护。重启前保存当前记录，重进后重新开始观察。历史存在进程内，保留最近 64 条，`dropped` 记录已淘汰数量。
+
+MCP 调用 `lab_prop_timeline`，例如 `{"plugin":"workshop","action":"start","pos":[0,0,0]}`。绝对坐标用 `worldPos`。`{"plugin":"workshop","action":"stop","save":true}` 会在 `GameBridge/out/` 写入新文件并返回路径。Python 使用 `bridge.call("prop_timeline", plugin="workshop", action="read")`。
+
+回放按 `seq` 还原事件先后，同一游戏刻也能区分先后顺序。加 `--seq 10` 只读第 10 条快照。离线回放不会重新发送点击或发放物品。用 `instance` 区分同位置的不同实例，用 `part`、`revision`、`dueTick` 跟踪同一动作。`chunk_full` 表示服务端 `hasChunkAt` 的采样值变化。`defer → resume → settle` 对应同实例延后，`cancel → detach → attach → restore_settle` 对应卸载后恢复。若重进时仍未到期，装载时会重新排队。
+
+`hit` 表示通过服务端校验的命中区，`accepted`、`denied` 带请求版本及玩家 UUID。`inventory_full` 和 `slots` 有助于判别满背包或重复领取。槽位只含物品 ID 和数量，不含 NBT。请按测试数据管理含玩家标识和物品信息的记录。
+
 ## 单独使用
 
 在`GameBridge/` 目录，用 Python 3.11 或更高版本创建项目环境。以下命令可在没有游戏的机器上检查 [实验样例](examples/expedition.yaml)。

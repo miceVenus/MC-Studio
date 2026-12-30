@@ -32,6 +32,8 @@ python GameBridge --name perf_demo benchmark entitystudio:crystal_crab --counts 
 - 测量时临时解除隔离实例窗口的 FPS 限制，结束后恢复。垂直同步保持原样，开启时报告告警。raw 文件还记录分辨率、FOV、显卡和 Java 版本。
 - 对已经布置好的场景，可直接调用 Python API 的 `bridge.call("profile_frames", subjects=["boss"], pos=[0,6,15], look=[0,2,0], variant="baseline", warmupMs=2000, durationMs=8000)`。先 resume，subjects 填已跟踪的活体标识。此接口不生成或移除实体。
 
+- 测方块场景时用 `subjects=[]` 和 `variant="scene"`，保留默认驱动排队方式。另跑 `scene_fenced` 可通过 OpenGL 3.2 同步对象把在途帧限制在两帧，帮助定位长帧。两种模式分开统计。自动布置与配对分析见 [PropStudio](../PropStudio/README.md)。
+
 ## 对照组和指标
 
 | 组 | 测量范围 |

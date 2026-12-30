@@ -200,10 +200,11 @@ JSON 用例会重置实验场。YAML 通过显式的 `arena` 步骤控制场地�
 | EntityStudio | 制作实体模型、贴图、动画、挂点和 Java 运行时 |
 | BattleStudio | 执行战斗场景，分析伤害、回放与实验报告 |
 | BlockStudio | 设计方块建筑，导出结构、坐标标记与分片 |
+| PropStudio | 制作交互方块和机关，检查掩体开合时机 |
 | VFXStudio | 设计战斗特效与时间轴，衔接骨骼挂点和技能事件 |
 | WorldStudio | 设计地形和世界生成规则，检查场景空间 |
 
-六个模块在 [MC Studio](../README.md) 中共同维护。
+这些模块在 [MC Studio](../README.md) 中共同维护。
 
 ## 参与与许可
 

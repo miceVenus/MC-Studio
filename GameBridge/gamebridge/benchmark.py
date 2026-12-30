@@ -39,7 +39,7 @@ def summarize(raw):
 
     timing = raw.get("modelTiming")
     warnings = []
-    if timing is None:
+    if timing is None and raw["variant"] not in ("scene", "scene_fenced"):
         warnings.append("model_timing_unavailable")
     if raw.get("vsync"):
         warnings.append("vsync_enabled")

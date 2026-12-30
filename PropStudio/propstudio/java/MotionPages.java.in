@@ -1,0 +1,413 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import com.mojang.math.Axis;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.model.data.ModelData;
+
+/**
+ * Fixed shells stay in vanilla sections. Stationary rigid bodies live in page VBOs.
+ * Membership changes are coalesced before drawing, never by guessing a chunk upload delay.
+ */
+final class MotionPages implements AutoCloseable {
+    private static final int MAX_FACES = 8192;
+    private static final int MAX_ROOTS = 128;
+    private static final int REBUILD_LIMIT = 8;
+    private static final int DISPLAY_RANGE = 24;
+
+    private final Level level;
+    private final Map<Long,List<Page>> cells = new HashMap<>();
+    private final ArrayList<Page> pages = new ArrayList<>();
+    private final int[] layerCounts = new int[3];
+    private final ArrayList<Page> visible = new ArrayList<>();
+    final IdentityHashMap<Motion, Page> roots = new IdentityHashMap<>();
+    private final Map<String,List<BakedQuad>> shapes = new HashMap<>();
+    private final ByteBufferBuilder scratch = new ByteBufferBuilder(65536);
+    private ByteBufferBuilder icons;
+    private VertexBuffer stream;
+    int displays, activeCount;
+    // Frame diagnostics, also used by optional lab exports. No tracing in the release build.
+    int submissions, rebuilt, animated, stationary, iconsDrawn, fallback;
+    long frames, uploads, draws, vertices, evaluations;
+
+    MotionPages(Level level) {
+        this.level = level;
+    }
+
+    private static final class Page {
+        final SectionPos section;
+        final BlockPos origin;
+        final AABB bounds;
+        final Vec3 offset;
+        final int layer;
+        final LinkedHashSet<Motion.Track> idle = new LinkedHashSet<>();
+        final LinkedHashSet<Motion.Track> active = new LinkedHashSet<>();
+        final Map<Motion.Track, ItemStack> shown = new IdentityHashMap<>();
+        int count, faces;
+        int lightTick = Integer.MIN_VALUE;
+        boolean dirty = true;
+        DataLayer sky, block;
+        VertexBuffer buffer;
+
+        Page(SectionPos section, int layer) {
+            this.section = section;
+            this.layer = layer;
+            origin = section.origin();
+            offset = Vec3.atLowerCornerOf(origin);
+            bounds = new AABB(origin.getX()-1.1, origin.getY()-1.1, origin.getZ()-1.1,
+                              origin.getX()+17.1, origin.getY()+17.1, origin.getZ()+17.1);
+        }
+
+        void checkLight(Level level, int tick) {
+            // The target version publishes light sections by copy-on-write. Watch the two page references.
+            if (tick == lightTick) return;
+            lightTick = tick;
+            var lighting = level.getLightEngine();
+            var s = lighting.getLayerListener(LightLayer.SKY).getDataLayerData(section);
+            var b = lighting.getLayerListener(LightLayer.BLOCK).getDataLayerData(section);
+            if (s != sky || b != block) {
+                sky = s;
+                block = b;
+                dirty = true;
+            }
+        }
+
+        void release() {
+            if (buffer != null) buffer.close();
+            buffer = null;
+        }
+    }
+
+    void attach(Motion m) {
+        if (roots.containsKey(m)) return;
+        var section = SectionPos.of(m.data.getBlockPos());
+        var group = cells.computeIfAbsent(section.asLong(), k -> new ArrayList<>());
+        Page page = null;
+        for (var p : group) {
+            if (p.layer == m.rig.layer && p.count < MAX_ROOTS && p.faces + m.rig.faces <= MAX_FACES) {
+                page = p;
+                break;
+            }
+        }
+        if (page == null) {
+            page = new Page(section, m.rig.layer);
+            layerCounts[m.rig.layer]++;
+            pages.add(page);
+            group.add(page);
+        }
+        page.count++;
+        page.faces += m.rig.faces;
+        roots.put(m, page);
+        changed(m);
+    }
+
+    void changed(Motion m) {
+        Page page = roots.get(m);
+        if (page == null) return;
+        for (var t : m.tracks) {
+            if (t.moving) {
+                if (page.active.add(t)) activeCount++;
+                if (page.idle.remove(t)) page.dirty = true;
+            } else {
+                if (page.active.remove(t)) activeCount--;
+                // A sibling track reversing or a loot icon changing doesn't move this body.
+                if (page.idle.add(t) || t.idleEndpoint != t.target) page.dirty = true;
+                t.idleEndpoint = t.target;
+            }
+            var icon = page.shown.get(t);
+            if (t.opened() && t.display != null && !t.part.display.isEmpty()) {
+                if (icon == null || icon.getItem() != t.display) {
+                    page.shown.put(t, new ItemStack(t.display));
+                    if (icon == null) displays++;
+                }
+            } else if (icon != null) {
+                page.shown.remove(t);
+                displays--;
+            }
+        }
+    }
+
+    void stateChanged(Motion m) {
+        Page page = roots.get(m);
+        if (page != null) page.dirty = true;
+    }
+
+    void detach(Motion m) {
+        Page page = roots.remove(m);
+        if (page == null) return;
+        for (var t : m.tracks) {
+            if (page.shown.remove(t) != null) displays--;
+            if (page.active.remove(t)) activeCount--;
+            if (page.idle.remove(t)) page.dirty = true;
+        }
+        page.faces -= m.rig.faces;
+        if (--page.count == 0) {
+            layerCounts[page.layer]--;
+            pages.remove(page);
+            visible.remove(page);
+            var group = cells.get(page.section.asLong());
+            group.remove(page);
+            if (group.isEmpty()) cells.remove(page.section.asLong());
+            page.release();
+            if (roots.isEmpty()) submissions = rebuilt = animated = stationary = iconsDrawn = fallback = 0;
+        }
+    }
+
+    void invalidate() {
+        shapes.clear();
+        for (var page : pages) page.dirty = true;
+    }
+
+    @Override public void close() {
+        for (var page : pages) page.release();
+        pages.clear();
+        visible.clear();
+        roots.clear();
+        cells.clear();
+        shapes.clear();
+        scratch.close();
+        if (stream != null) stream.close();
+        if (icons != null) icons.close();
+    }
+
+    private static List<BakedQuad> load(String path) {
+        var key = ModelResourceLocation.standalone(ResourceLocation.parse(path));
+        var model = Minecraft.getInstance().getModelManager().getModel(key);
+        var rng = RandomSource.create(42);
+        List<BakedQuad> faces = new ArrayList<>(model.getQuads(null, null, rng, ModelData.EMPTY, null));
+        for (Direction face : Direction.values()) {
+            rng.setSeed(42);
+            faces.addAll(model.getQuads(null, face, rng, ModelData.EMPTY, null));
+        }
+        return faces;
+    }
+
+    private final Matrix4f root = new Matrix4f(), transform = new Matrix4f();
+    private final Vector3f normal = new Vector3f(), vertex = new Vector3f();
+
+    private void emit(BufferBuilder out, Motion.Track t, Vec3 origin, float partial) {
+        var data = t.owner.data;
+        var pos = data.getBlockPos();
+        var orientation = StudioBlock.front(data.getBlockState()).get2DDataValue();
+        root.translation((float)(pos.getX() - origin.x + 0.5), (float)(pos.getY() - origin.y),
+                         (float)(pos.getZ() - origin.z + 0.5))
+            .rotateY((float)(-Math.PI / 2 * orientation)).translate(-0.5F, 0, -0.5F).scale(1.0F / 16);
+        var matrices = t.pose(level.getGameTime(), partial);
+        int light = LevelRenderer.getLightColor(level, pos);
+        for (int i = 0; i < t.part.bones.length; i++) {
+            String model = t.part.bones[i].model();
+            if (model.isEmpty()) continue;
+            transform.set(root).mul(matrices[i]).scale(16);
+            var quads = shapes.computeIfAbsent(model, MotionPages::load);
+            for (int j = 0; j < quads.size(); j++) emitQuad(out, quads.get(j), light);
+            vertices += quads.size() * 4L;
+        }
+    }
+
+    /** Atlas UVs, ABGR color and emissive light come from the normal 1.21.1 block-model baker. */
+    private void emitQuad(BufferBuilder out, BakedQuad quad, int light) {
+        int[] packed = quad.getVertices();
+        int stride = packed.length / 4;
+        if (stride < 8) return;
+        var side = quad.getDirection();
+        var n = side.getNormal();
+        transform.transformDirection(n.getX(), n.getY(), n.getZ(), normal);
+        float shade = level.getShade(Direction.getNearest(normal.x, normal.y, normal.z), quad.isShade());
+        for (int k = 0; k < packed.length; k += stride) {
+            transform.transformPosition(Float.intBitsToFloat(packed[k]), Float.intBitsToFloat(packed[k+1]),
+                                        Float.intBitsToFloat(packed[k+2]), vertex);
+            int c = packed[k+3];
+            int rgba = (c & 0xff000000) | ((int)((c & 255) * shade) << 16)
+                | ((int)(((c >> 8) & 255) * shade) << 8) | (int)(((c >> 16) & 255) * shade);
+            int glow = packed[k+6];
+            int uv2 = Math.max(glow & 0xffff, light & 0xffff) | (Math.max(glow >>> 16, light >>> 16) << 16);
+            out.addVertex(vertex.x, vertex.y, vertex.z, rgba, Float.intBitsToFloat(packed[k+4]),
+                          Float.intBitsToFloat(packed[k+5]), OverlayTexture.NO_OVERLAY, uv2,
+                          normal.x, normal.y, normal.z);
+        }
+    }
+
+    private static boolean upload(BufferBuilder batch, VertexBuffer buffer) {
+        var mesh = batch.build();
+        if (mesh == null) return false;
+        buffer.bind();
+        buffer.upload(mesh);
+        return true;
+    }
+
+    private void rebuild(Page page) {
+        if (page.idle.isEmpty()) {
+            page.release();
+        } else {
+            if (page.buffer == null) page.buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            var batch = new BufferBuilder(scratch, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+            for (var t : page.idle) emit(batch, t, page.offset, 0);
+            if (!upload(batch, page.buffer)) page.release();
+            uploads++;
+            rebuilt++;
+        }
+        page.dirty = false;
+    }
+
+    private boolean dynamic(Vec3 eye, float partial, int first) {
+        if (activeCount == 0 && fallback == 0) return false;
+        BufferBuilder batch = null;
+        for (int i = first; i < visible.size(); i++) {
+            Page p = visible.get(i);
+            if (p.active.isEmpty() && !p.dirty) continue;
+            if (batch == null) batch = new BufferBuilder(scratch, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+            // A dirty page never draws its old buffer, even on frames over the rebuild budget.
+            if (p.dirty) for (var t : p.idle) emit(batch, t, eye, 0);
+            for (var t : p.active) {
+                emit(batch, t, eye, partial);
+                animated++;
+                evaluations++;
+            }
+        }
+        if (batch == null) return false;
+        if (stream == null) stream = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        return upload(batch, stream);
+    }
+
+    void render(RenderLevelStageEvent event, int layer) {
+        if (layer == 0) {
+            submissions = rebuilt = animated = stationary = iconsDrawn = fallback = 0;
+            frames++;
+            visible.clear();
+        }
+        if (layerCounts[layer] == 0) return;
+        int first = visible.size(), baseDraws = submissions;
+        Vec3 eye = event.getCamera().getPosition();
+        var mc = Minecraft.getInstance();
+        double range = mc.options.getEffectiveRenderDistance() * 16.0 + 20;
+        for (int i = 0; i < pages.size(); i++) {
+            Page page = pages.get(i);
+            if (page.layer != layer) continue;
+            if (page.bounds.distanceToSqr(eye) > range * range || !event.getFrustum().isVisible(page.bounds)) continue;
+            visible.add(page);
+            page.checkLight(level, event.getRenderTick());
+            if (page.dirty) {
+                if (rebuilt < REBUILD_LIMIT || page.idle.isEmpty()) rebuild(page);
+                else fallback += page.idle.size();
+            }
+            stationary += page.idle.size();
+        }
+        if (visible.size() == first) return;
+        float partial = level.tickRateManager().runsNormally() ?
+            event.getPartialTick().getGameTimeDeltaPartialTick(false) : 0F;
+        boolean streaming = dynamic(eye, partial, first);
+        // Vanilla's render state for this layer is still bound. Set uniforms once for all pages.
+        var shader = RenderSystem.getShader();
+        if (shader == null) { VertexBuffer.unbind(); return; }
+        var view = event.getModelViewMatrix();
+        var projection = event.getProjectionMatrix();
+        var offset = shader.CHUNK_OFFSET;
+        if (offset != null) {
+            shader.setDefaultUniforms(VertexFormat.Mode.QUADS, view, projection, mc.getWindow());
+            shader.apply();
+        }
+        try {
+            for (int i = first; i < visible.size(); i++) {
+                Page p = visible.get(i);
+                if (p.dirty || p.buffer == null) continue;
+                float x = (float)(p.origin.getX() - eye.x), y = (float)(p.origin.getY() - eye.y);
+                float z = (float)(p.origin.getZ() - eye.z);
+                p.buffer.bind();
+                if (offset != null) {
+                    offset.set(x,y,z);
+                    offset.upload();
+                    p.buffer.draw();
+                } else p.buffer.drawWithShader(new Matrix4f(view).translate(x,y,z), projection, shader);
+                submissions++;
+            }
+            if (streaming) {
+                stream.bind();
+                if (offset != null) {
+                    offset.set(0F,0F,0F);
+                    offset.upload();
+                    stream.draw();
+                } else stream.drawWithShader(view, projection, shader);
+                submissions++;
+            }
+            draws += submissions - baseDraws;
+        } finally {
+            if (offset != null) {
+                offset.set(0F,0F,0F);
+                shader.clear();
+            }
+            VertexBuffer.unbind();
+        }
+    }
+
+    /** Only visible, open and nonempty sockets enter the near-field item pass. */
+    void items(RenderLevelStageEvent event) {
+        var mc = Minecraft.getInstance();
+        var eye = event.getCamera().getPosition();
+        PoseStack poses = event.getPoseStack();
+        MultiBufferSource.BufferSource source = null;
+        for (int i = 0; i < visible.size(); i++) {
+            Page p = visible.get(i);
+            if (p.shown.isEmpty() || p.bounds.distanceToSqr(eye) > DISPLAY_RANGE * DISPLAY_RANGE) continue;
+            for (var entry : p.shown.entrySet()) {
+                Motion.Track t = entry.getKey();
+                var data = t.owner.data;
+                var pos = data.getBlockPos();
+                if (eye.distanceToSqr(Vec3.atCenterOf(pos)) > DISPLAY_RANGE * DISPLAY_RANGE) continue;
+                if (source == null) {
+                    if (icons == null) icons = new ByteBufferBuilder(8192);
+                    source = MultiBufferSource.immediate(icons);
+                }
+                var socket = data.prop.sockets.get(t.part.display);
+                var rot = socket.rotation();
+                var point = socket.point();
+                var bone = t.part.open[t.part.index(socket.bone())];
+                var state = data.getBlockState();
+                poses.pushPose();
+                poses.translate(pos.getX() - eye.x + .5, pos.getY() - eye.y, pos.getZ() - eye.z + .5);
+                poses.mulPose(Axis.YP.rotationDegrees(-90 * StudioBlock.front(state).get2DDataValue()));
+                poses.translate(-.5, 0, -.5);
+                poses.scale(.0625F,.0625F,.0625F);
+                poses.mulPose(bone);
+                poses.translate(point.x, point.y, point.z);
+                poses.mulPose(Axis.ZP.rotationDegrees((float)rot.z));
+                poses.mulPose(Axis.YP.rotationDegrees((float)rot.y));
+                poses.mulPose(Axis.XP.rotationDegrees((float)rot.x));
+                poses.scale(5,5,5);
+                mc.getItemRenderer().renderStatic(entry.getValue(), ItemDisplayContext.FIXED,
+                    LevelRenderer.getLightColor(level, pos), OverlayTexture.NO_OVERLAY, poses, source, level, 0);
+                poses.popPose();
+                iconsDrawn++;
+            }
+        }
+        if (source != null) source.endBatch();
+    }
+}

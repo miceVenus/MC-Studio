@@ -1,0 +1,460 @@
+package @PACKAGE@;
+
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.joml.Matrix4f;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+
+/** All mutable data is confined to its own logical side. No update loop on a fixture. */
+final class Motion {
+    private static final AtomicLong NEXT = new AtomicLong(1);
+    final FixtureData data;
+    final Rig rig;
+    final Track[] tracks;
+    long instance;
+    long sequence;
+    boolean loaded;
+    private boolean committing;
+
+    Motion(FixtureData data, Rig rig) {
+        this.data = data;
+        this.rig = rig;
+        tracks = new Track[rig.parts.length];
+        for (int i = 0; i < tracks.length; i++) tracks[i] = new Track(this, i, rig.parts[i]);
+    }
+
+    static final class Track {
+        final Motion owner;
+        final int index;
+        final Rig.Part part;
+        long revision;
+        long start;
+        int from;
+        boolean target;
+        boolean moving;
+        boolean pendingCollision;
+        // Client only. A display item is just a registry entry, never the contents of a stack.
+        Item display;
+        boolean idleEndpoint;
+
+        Track(Motion owner, int index, Rig.Part part) {
+            this.owner = owner;
+            this.index = index;
+            this.part = part;
+            if (part.collision != null) target = collisionOpen();
+        }
+
+        boolean opened() { return target && !moving; }
+
+        int goal() { return target ? part.length : 0; }
+
+        long due() { return start + Math.abs(goal() - from); }
+
+        boolean collisionOpen() {
+            return owner.data.getBlockState().getValue(part.collision.property());
+        }
+
+        // Never read mutable world state from the TreeSet comparator. Only re-arm
+        // while detached from the queue. BlockState persists the last commit.
+        void arm() {
+            pendingCollision = part.collision != null && collisionOpen() != target;
+        }
+
+        long wake() {
+            return pendingCollision ? start + part.collision.delay(target, from) : due();
+        }
+
+        float phase(long now, float partial) {
+            if (!moving) return goal();
+            float elapsed = Mth.clamp(now - start + partial, 0, part.length);
+            return Mth.clamp(from + (target ? elapsed : -elapsed), 0, part.length);
+        }
+
+        Matrix4f[] pose(long now, float partial) {
+            // Start and game time are in the same clock domain. A packet-relative offset would
+            // apply the same correction twice when the next vanilla time sync arrives.
+            return part.pose(phase(now, partial));
+        }
+
+        void save(CompoundTag tag, boolean visual) {
+            if (!moving && !target && revision == 0) return;
+            CompoundTag value = new CompoundTag();
+            value.putLong("R", revision);
+            if (target) value.putBoolean("Open", true);
+            if (moving) {
+                value.putInt("From", from);
+                value.putLong("Start", start);
+            }
+            if (visual && opened() && part.slot >= 0) {
+                var item = owner.data.items().getItem(part.slot);
+                if (!item.isEmpty()) {
+                    value.putBoolean("Present", true);
+                    if (!part.display.isEmpty()) value.putString("Show", BuiltInRegistries.ITEM.getKey(item.getItem()).toString());
+                }
+            }
+            tag.put(part.name, value);
+        }
+
+        boolean present;
+
+        void read(CompoundTag state, boolean visual) {
+            var value = state.getCompound(part.name);
+            revision = Math.max(0, value.getLong("R"));
+            target = value.isEmpty() && part.collision != null ? collisionOpen() : value.getBoolean("Open");
+            moving = value.contains("Start");
+            pendingCollision = false;
+            start = value.getLong("Start");
+            from = Mth.clamp(value.getInt("From"), 0, part.length);
+            present = visual && opened() && value.getBoolean("Present");
+            display = null;
+            if (present && value.contains("Show")) {
+                var resource = ResourceLocation.tryParse(value.getString("Show"));
+                if (resource != null) display = BuiltInRegistries.ITEM.getOptional(resource).orElse(null);
+            }
+        }
+    }
+
+    Track get(String name) {
+        int i = rig.index(name);
+        return i < 0 ? null : tracks[i];
+    }
+
+    boolean opened(String name) {
+        Track track = get(name);
+        return track != null && track.opened();
+    }
+
+    Vec3 point(String bone, Vec3 local, long now, float partial) {
+        int i = rig.owner(bone);
+        if (i < 0) return local;
+        Track t = tracks[i];
+        return Rig.apply(t.pose(now, partial)[t.part.index(bone)], local);
+    }
+
+    long identity() {
+        // A fresh generation on each load. An old request cannot mutate a replacement at the same pos.
+        if (instance == 0 && data.getLevel() instanceof ServerLevel) instance = NEXT.getAndIncrement();
+        return instance;
+    }
+
+    void attach() {
+        if (loaded || data.getLevel() == null || data.isRemoved()) return;
+        loaded = true;
+        if (data.getLevel() instanceof ServerLevel server) {
+            identity();
+            // @observe PropTimeline.change(server, "attach", this);
+            for (Track t : tracks) {
+                if (!t.moving) continue;
+                t.start = Math.min(t.start, server.getGameTime());
+                t.arm();
+                if (t.wake() <= server.getGameTime() && (!t.pendingCollision || server.hasChunkAt(data.getBlockPos())))
+                    settle(server, t, true);
+                else MotionTimers.schedule(server, t);
+            }
+        } else {
+            MotionClient.attach(this);
+        }
+    }
+
+    void detach() {
+        if (!loaded) return;
+        loaded = false;
+        if (data.getLevel() instanceof ServerLevel server) {
+            for (Track t : tracks) if (t.moving) MotionTimers.cancel(server, t);
+            // @observe PropTimeline.change(server, "detach", this);
+        } else if (data.getLevel() != null) {
+            MotionClient.detach(this);
+        }
+    }
+
+    void save(CompoundTag tag) {
+        var parts = new CompoundTag();
+        for (Track t : tracks) t.save(parts, false);
+        if (!parts.isEmpty()) tag.put("Motion", parts);
+    }
+
+    void load(CompoundTag tag) {
+        boolean reattach = loaded;
+        if (reattach) detach();
+        var parts = tag.getCompound("Motion");
+        for (Track track : tracks) track.read(parts, false);
+        if (reattach) {
+            attach();
+            if (data.getLevel() instanceof ServerLevel server) publish(server);
+        }
+    }
+
+    CompoundTag snapshot() {
+        CompoundTag tag = new CompoundTag();
+        tag.putLong("I", identity());
+        tag.putLong("N", sequence);
+        var parts = new CompoundTag();
+        for (Track track : tracks) {
+            track.save(parts, true);
+        }
+        if (!parts.isEmpty()) tag.put("Parts", parts);
+        if (data.contentVersion > 0) tag.putLong("C", data.contentVersion);
+        return tag;
+    }
+
+    void receive(CompoundTag tag) {
+        if (tag == null || !tag.contains("I") || data.getLevel() instanceof ServerLevel) return;
+        long id = tag.getLong("I"), next = tag.getLong("N");
+        if (id < instance || id == instance && next < sequence) return;
+        instance = id;
+        sequence = next;
+        data.contentVersion = tag.getLong("C");
+        var parts = tag.getCompound("Parts");
+        for (Track t : tracks) t.read(parts, true);
+        if (loaded) MotionClient.changed(this);
+    }
+
+    private void publish(ServerLevel server) {
+        sequence++;
+        // A BE-only packet. No block-state mutation or section mesh invalidation on a keyframe.
+        var watchers = server.getChunkSource().chunkMap.getPlayers(new ChunkPos(data.getBlockPos()), false);
+        if (watchers.isEmpty()) return;
+        var packet = ClientboundBlockEntityDataPacket.create(data);
+        for (var player : watchers) player.connection.send(packet);
+@PACKET@
+    }
+
+    void inventoryChanged() {
+        // @observe if (data.getLevel() instanceof ServerLevel level) PropTimeline.change(level, "slots", this);
+        if (committing || !(data.getLevel() instanceof ServerLevel server)) return;
+        for (Track t : tracks) {
+            if (t.part.slot >= 0 && t.opened()) {
+                publish(server);
+                break;
+            }
+        }
+    }
+
+    private AABB sweep(Track t) {
+        var box = t.part.sweep;
+        var state = data.getBlockState();
+        var pos = data.getBlockPos();
+        return new AABB(StudioFixture.worldPoint(state, pos, new Vec3(box.minX, box.minY, box.minZ)),
+                        StudioFixture.worldPoint(state, pos, new Vec3(box.maxX, box.maxY, box.maxZ)));
+    }
+
+    private boolean clear(ServerLevel level, Track t) {
+        if (!t.part.checkSpace) return true;
+        AABB area = sweep(t).deflate(1.0e-5);
+        var shape = Shapes.create(area);
+        for (BlockPos at : BlockPos.betweenClosed(BlockPos.containing(area.minX, area.minY, area.minZ),
+                                                  BlockPos.containing(area.maxX, area.maxY, area.maxZ))) {
+            if (at.equals(data.getBlockPos())) continue;
+            if (!level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)) return false;
+            var state = level.getBlockState(at);
+            if (state.isAir()) continue;
+            var obstacle = state.getCollisionShape(level, at);
+            if (!obstacle.isEmpty() && Shapes.joinIsNotEmpty(shape, obstacle.move(at.getX(), at.getY(), at.getZ()),
+                                                               BooleanOp.AND)) return false;
+        }
+        return true;
+    }
+
+    /** Resolve an already-due boundary before accepting another intent in this tick. */
+    void catchUp(ServerLevel server) {
+        for (Track t : tracks) {
+            if (t.moving && t.wake() <= server.getGameTime()) settle(server, t, false);
+        }
+    }
+
+    boolean request(ServerLevel server, Entity actor, String region, String part, boolean open,
+                    long expectedInstance, long expectedRevision) {
+        if (expectedInstance != identity() || data.isRemoved() || committing || server != data.getLevel()) return false;
+        Track t = get(part);
+        if (t == null) return false;
+        catchUp(server);
+        if (data.isRemoved() || expectedRevision != t.revision || open == t.target) return false;
+        if (open && !clear(server, t)) return false;
+        var pos = data.getBlockPos();
+        var at = data.prop.action(server, pos, actor, open ? "open" : "close", region, part);
+        if (!PropActions.hooks.allow(at)) return false;
+        long now = server.getGameTime();
+        int phase = (int) t.phase(now, 0);
+        // The queue comparator depends on wake(), so remove BEFORE mutating any timing field.
+        if (t.moving) MotionTimers.cancel(server, t);
+        t.revision++;
+        t.start = now;
+        t.from = phase;
+        t.target = open;
+        t.moving = true;
+        t.arm();
+        data.setChanged();
+        if (!open && data.spec != null && part.equals(data.spec.requires())) data.closeMenus();
+        StudioFixture.sound(server, pos, open ? t.part.openSound : t.part.closeSound, 1);
+        publish(server);
+        MotionTimers.schedule(server, t);
+        PropActions.hooks.changed(at);
+        if (t.moving && t.wake() <= now && !data.isRemoved()) settle(server, t, false);
+        return true;
+    }
+
+    boolean trigger(ServerLevel server, Entity actor, String name) {
+        Track t = get(name);
+        if (t == null) return false;
+        return request(server, actor, "", name, t.part.pulse || !t.target, identity(), t.revision);
+    }
+
+    private boolean commitCollision(ServerLevel server, Track t, boolean silent) {
+        var pos = data.getBlockPos();
+        var old = data.getBlockState();
+        var next = old.setValue(t.part.collision.property(), t.target);
+        if (old == next) return true;
+        // Only the newly solid volume can trap a player. Never poll occupants at rest.
+        var extra = Shapes.joinUnoptimized(next.getCollisionShape(server, pos),
+            old.getCollisionShape(server, pos), BooleanOp.ONLY_FIRST);
+        boolean clear = extra.isEmpty() || server.isUnobstructed(null, extra.move(pos.getX(), pos.getY(), pos.getZ()));
+        committing = true;
+        try {
+            if (clear) server.setBlock(pos, next, Block.UPDATE_ALL);
+        } finally {
+            committing = false;
+        }
+        if (data.isRemoved() || !loaded || server.getBlockEntity(pos) != data) return false;
+        if (t.collisionOpen() == t.target) {
+            // @observe PropTimeline.track(server, "collision_commit", t);
+            return true;
+        }
+        // Occupied or vetoed by the world: restore the committed pose, never loop on a blocked cell.
+        t.moving = false;
+        t.target = t.collisionOpen();
+        t.revision++;
+        data.setChanged();
+        // @observe PropTimeline.track(server, clear ? "collision_rejected" : "collision_occupied", t);
+        if (!silent) publish(server);
+        return false;
+    }
+
+    void settle(ServerLevel server, Track t, boolean silent) {
+        if (!t.moving || t.wake() > server.getGameTime()) return;
+        MotionTimers.remove(server, t, false);
+        if (t.pendingCollision) {
+            t.pendingCollision = false;
+            if (!commitCollision(server, t, silent)) return;
+            if (t.due() > server.getGameTime()) {
+                MotionTimers.schedule(server, t);
+                return;
+            }
+        }
+        if (t.part.pulse && t.target) {
+            t.start = t.due();
+            t.target = false;
+            t.from = t.part.length;
+            if (t.due() > server.getGameTime()) {
+                data.setChanged();
+                MotionTimers.schedule(server, t);
+                if (!silent) publish(server);
+                return;
+            }
+        }
+        t.moving = false;
+        if (t.target && data.spec != null && (t.part.slot >= 0 || t.part.name.equals(data.spec.requires()))) {
+            committing = true;
+            try {
+                data.generate(server, null);
+            } finally {
+                committing = false;
+            }
+        }
+        data.setChanged();
+        // @observe PropTimeline.track(server, silent ? "restore_settle" : "settle", t);
+        if (silent) return;
+        publish(server);
+        var pos = data.getBlockPos();
+        if ("container".equals(t.part.event)) {
+            server.gameEvent(null, t.target ? GameEvent.CONTAINER_OPEN : GameEvent.CONTAINER_CLOSE, pos);
+        } else if ("block".equals(t.part.event)) {
+            server.gameEvent(null, t.target ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, pos);
+        }
+        PropActions.hooks.changed(data.prop.action(server, pos, null, t.target ? "opened" : "closed", "", t.part.name));
+    }
+
+    /** One whole stack, never a partial transfer. Inventory.add may partially consume and then fail. */
+    private static boolean receiveStack(ServerPlayer user, ItemStack source) {
+        var bag = user.getInventory();
+        int room = 0;
+        for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+            var held = bag.getItem(i);
+            if (held.isEmpty()) room += bag.getMaxStackSize(source);
+            else if (ItemStack.isSameItemSameComponents(held, source)) {
+                room += Math.max(0, bag.getMaxStackSize(held) - held.getCount());
+            }
+            if (room >= source.getCount()) break;
+        }
+        if (source.isEmpty() || room < source.getCount()) return false;
+        int left = source.getCount();
+        for (int pass = 0; pass < 2 && left > 0; pass++) {
+            for (int i = 0; i < Inventory.INVENTORY_SIZE && left > 0; i++) {
+                var held = bag.getItem(i);
+                if (pass == 0) {
+                    if (held.isEmpty() || !ItemStack.isSameItemSameComponents(held, source)) continue;
+                    int n = Math.min(left, bag.getMaxStackSize(held) - held.getCount());
+                    if (n <= 0) continue;
+                    held.grow(n);
+                    left -= n;
+                } else if (held.isEmpty()) {
+                    int n = Math.min(left, bag.getMaxStackSize(source));
+                    bag.setItem(i, source.copyWithCount(n));
+                    left -= n;
+                }
+            }
+        }
+        bag.setChanged();
+        return true;
+    }
+
+    boolean transfer(ServerPlayer user, StudioFixture.Region r, long expectedRevision, long expectedContent) {
+        var server = user.serverLevel();
+        if (server != data.getLevel() || committing || !StudioFixture.canUse(server, user, data.getBlockPos())) return false;
+        catchUp(server);
+        Track t = get(r.part());
+        if (data.isRemoved() || t == null || !t.opened() || t.revision != expectedRevision
+                || expectedContent != data.contentVersion || !data.slot(t.part.slot)) return false;
+        var action = data.prop.action(server, data.getBlockPos(), user, r.action(), r.name(), r.part());
+        if (!PropActions.hooks.allow(action)) return false;
+        int slot = t.part.slot;
+        ItemStack stored = data.items().getItem(slot);
+        if (r.action().equals("take")) {
+            if (!receiveStack(user, stored)) {
+                // @observe PropTimeline.track(server, stored.isEmpty() ? "empty" : "inventory_full", t);
+                return false;
+            }
+            data.items().setItem(slot, ItemStack.EMPTY);
+        } else if (r.action().equals("insert")) {
+            ItemStack hand = user.getMainHandItem();
+            if (hand.isEmpty() || !stored.isEmpty() || hand.getCount() > data.items().getMaxStackSize(hand)) return false;
+            var inserted = hand.copy();
+            if (!user.isCreative()) hand.setCount(0);
+            data.items().setItem(slot, inserted);
+            user.getInventory().setChanged();
+        } else return false;
+        user.containerMenu.broadcastChanges();
+        StudioFixture.sound(server, data.getBlockPos(), "minecraft:entity.item.pickup", 1);
+        PropActions.hooks.changed(action);
+        return true;
+    }
+}

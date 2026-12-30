@@ -1,6 +1,6 @@
 # 参与开发
 
-在仓库根目录使用 Python 3.11+ 和 Node.js 20+。在虚拟环境中运行 `python -m pip install -e .`，六个模块共享同一个 Python 环境。构建 wheel 时需要 setuptools 77.0.3 或更高版本。
+在仓库根目录使用 Python 3.11+ 和 Node.js 20+。在虚拟环境中运行 `python -m pip install -e .`，七个模块共享同一个 Python 环境。构建 wheel 时需要 setuptools 77.0.3 或更高版本。
 
 ## 验证修改
 

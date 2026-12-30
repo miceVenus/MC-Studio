@@ -1,0 +1,349 @@
+package @PACKAGE@;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import io.netty.buffer.Unpooled;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.InterModComms;
+import net.neoforged.fml.event.lifecycle.InterModEnqueueEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+
+/** Development-only. Loaded exclusively by a local, isolated GameBridge integrated server. */
+final class PropLab {
+    private static final Gson JSON = new Gson();
+    private static final Map<UUID, MotionClick> PENDING = new HashMap<>();
+    private static final Map<String, Long> EVENTS = new HashMap<>();
+    private static final List<BlockPos> GRID = new ArrayList<>();
+    private static final Map<BlockPos, Block> ROOMS = new HashMap<>();
+    private static boolean indoor;
+    private static String loopPart = "";
+    private static int loopSize;
+    private static int actions;
+    private static int denied;
+    private static long packets, bytes;
+    private static boolean enabled;
+    private static ServerLevel world;
+    private static Block family;
+
+    static void install(IEventBus bus) {
+        if (!FMLEnvironment.dist.isClient() || System.getProperty("gamebridge.session") == null) return;
+        bus.addListener(PropLab::connect);
+        NeoForge.EVENT_BUS.addListener(PropLab::tick);
+        PropActions.setHooks(new PropActions.Hooks() {
+            @Override public void changed(PropActions.Action at) {
+                EVENTS.merge(at.type(), 1L, Long::sum);
+            }
+        });
+    }
+
+    private static void connect(InterModEnqueueEvent event) {
+        Function<BiConsumer<Entity, JsonObject>, BiFunction<Entity, JsonObject, JsonObject>> server =
+            listener -> PropLab::dispatch;
+        Function<BiConsumer<Entity, JsonObject>, BiFunction<Entity, JsonObject, JsonObject>> client =
+            listener -> LabView::dispatch;
+        InterModComms.sendTo("gamebridge", "lab.v1", () -> server);
+        InterModComms.sendTo("gamebridge", "lab.client.v1", () -> client);
+        InterModComms.sendTo("gamebridge", "lab.capabilities.v1", () -> row("version", 1,
+            "propstudio", "@VERSION@", "revision", "@REVISION@", "spaces",List.of("arena"),
+            "actions",List.of("inspect","request","aim","prepare","submit","use","hand","fill","menu",
+                              "seed","grid","loop","clear","metrics","pages","reload","stand"@SIT_ACTION@)));
+    }
+
+    static JsonObject row(Object... args) {
+        var result = new JsonObject();
+        for (int i = 0; i < args.length; i += 2) result.add((String)args[i], JSON.toJsonTree(args[i+1]));
+        return result;
+    }
+
+    static String field(JsonObject a, String key, String fallback) {
+        return a.has(key) ? a.get(key).getAsString() : fallback;
+    }
+
+    static int count(JsonObject a, String key, int fallback) {
+        return a.has(key) ? a.get(key).getAsInt() : fallback;
+    }
+
+    static Vec3 vector(JsonObject a, String key) {
+        var v = a.getAsJsonArray(key);
+        require(v.size() == 3, "Expected a point");
+        return new Vec3(v.get(0).getAsDouble(), v.get(1).getAsDouble(), v.get(2).getAsDouble());
+    }
+
+    static void require(boolean condition, String message) {
+        if (!condition) throw new IllegalArgumentException(message);
+    }
+
+    static void sent(ServerLevel level, ClientboundBlockEntityDataPacket p, int recipients) {
+        if (!enabled) return;
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess(), ConnectionType.NEOFORGE);
+        try {
+            ClientboundBlockEntityDataPacket.STREAM_CODEC.encode(buffer, p);
+            packets += recipients;
+            bytes += (long) buffer.readableBytes() * recipients;
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static void tick(LevelTickEvent.Post event) {
+        if (event.getLevel() != world || loopSize == 0) return;
+        for (int i = 0; i < loopSize; i++) {
+            var pos = GRID.get(i * GRID.size() / loopSize);
+            var data = FixtureData.get(world, pos);
+            if (data == null || data.motion == null) { denied++; continue; }
+            var t = data.motion.get(loopPart);
+            if (t == null) { denied++; continue; }
+            if (t.moving) continue;
+            if (data.motion.trigger(world, null, loopPart)) actions++;
+            else denied++;
+        }
+    }
+
+    static BlockPos cell(BlockPos base, int i, boolean rooms) {
+        int x = i%25 - 12, floor = i/25%4, row = i/100;
+        if (rooms) return base.offset(x, 4*floor, 18 - 4*row);
+        return base.offset(x, floor, row*3-14);
+    }
+
+    // A low-ceiling gallery, four floors of shelves behind solid walls. The camera stays at eye level.
+    private static void gallery(ServerLevel level, BlockPos base) {
+        Map<BlockPos, Block> plan = new HashMap<>();
+        for (int floor=0; floor<4; floor++) {
+            int y = 4*floor;
+            for (int x=-13; x<=13; x++) {
+                for (int z=-19; z<=21; z++) {
+                    int dz = Math.floorMod(z-1,4);
+                    Block ceiling = dz==2 && x%5==0 ? Blocks.SEA_LANTERN : Blocks.SPRUCE_PLANKS;
+                    plan.put(base.offset(x,y+3,z), ceiling);
+                    if (dz!=0 && Math.abs(x)!=13) continue;
+                    boolean pillar = Math.abs(x)==13 || Math.abs(x)%5==3;
+                    for (int h=0; h<3; h++) {
+                        Block material = pillar ? Blocks.STRIPPED_DARK_OAK_LOG : h==2 ? Blocks.SPRUCE_PLANKS : Blocks.CALCITE;
+                        plan.put(base.offset(x,y+h,z),material);
+                    }
+                }
+            }
+        }
+        for (var pos : plan.keySet()) {
+            require(level.hasChunkAt(pos) && level.getBlockState(pos).isAir(), "Occupied or unavailable room cell " + pos);
+        }
+        for (var entry : plan.entrySet()) {
+            level.setBlock(entry.getKey(),entry.getValue().defaultBlockState(),Block.UPDATE_CLIENTS);
+            ROOMS.put(entry.getKey(),entry.getValue());
+        }
+    }
+
+    private static JsonObject grid(ServerLevel level, BlockPos base, JsonObject a) {
+        int size = count(a,"count",1000);
+        require(size >= 1 && size <= 1000, "Use 1..1000 blocks");
+        Block next = StudioProps.block(a.get("block").getAsString());
+        boolean rooms = "rooms".equals(field(a,"layout","open"));
+        if (world != null) require(world == level && indoor == rooms && GRID.size() == size &&
+            GRID.getFirst().equals(cell(base,0,rooms)), "Clear the previous grid first");
+        for (int i = 0; i < size; i++) {
+            var pos = cell(base, i, rooms);
+            require(level.hasChunkAt(pos), "Grid extends outside loaded chunks");
+            var state = level.getBlockState(pos);
+            require(world == null ? state.isAir() : state.is(family), "Unexpected occupied grid cell " + pos);
+            if (level.getBlockEntity(pos) instanceof FixtureData data && data.spec != null) {
+                require(data.contentVersion == 0, "Refusing to overwrite modified storage");
+            }
+        }
+        loopSize = 0;
+        if (world == null && rooms) gallery(level,base);
+        indoor = rooms;
+        world = level;
+        family = next;
+        GRID.clear();
+        int dataCount = 0, tickerCount = 0;
+        for (int i = 0; i < size; i++) {
+            var pos = cell(base,i,rooms);
+            GRID.add(pos);
+            if (!level.getBlockState(pos).is(next)) level.setBlock(pos, next.defaultBlockState(), Block.UPDATE_ALL);
+            var state = level.getBlockState(pos);
+            require(state.is(next), "Unsupported block placement at " + pos);
+            if (level.getBlockEntity(pos) instanceof FixtureData d) {
+                dataCount++;
+                if (state.getTicker(level, d.getType()) != null) tickerCount++;
+            }
+        }
+        return row("cells",GRID.size(),"data",dataCount,"tickers",tickerCount);
+    }
+
+    private static JsonObject clear(ServerLevel level) {
+        require(world == null || world == level, "Wrong test dimension");
+        loopSize = 0;
+        int removed = 0;
+        for (var pos : GRID) {
+            if (level.getBlockState(pos).is(family)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                removed++;
+            }
+        }
+        GRID.clear();
+        for (var entry : ROOMS.entrySet()) {
+            if (level.getBlockState(entry.getKey()).is(entry.getValue()))
+                level.setBlock(entry.getKey(),Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+        }
+        ROOMS.clear();
+        family = null;
+        world = null;
+        return row("removed",removed);
+    }
+
+    private static JsonObject dispatch(Entity subject, JsonObject a) {
+        var level = (ServerLevel) subject.level();
+        var server = level.getServer();
+        require(!server.isDedicatedServer() && !server.isPublished() && server.isSameThread(), "Use an isolated GameBridge session");
+        enabled = true;
+        String action = a.get("action").getAsString();
+        var pos = a.has("pos") ? BlockPos.containing(vector(a,"worldPos")) : subject.blockPosition();
+        require(level.hasChunkAt(pos), "Position is not loaded");
+        String part = field(a,"part","main");
+        int slot = count(a,"slot",0);
+        return switch (action) {
+            case "grid" -> grid(level,pos,a);
+            case "clear" -> clear(level);
+            case "loop" -> {
+                int n = count(a,"count",0);
+                require(n >= 0 && n <= GRID.size() && world == level, "Use a valid grid size");
+                loopPart = part;
+                loopSize = n;
+                yield row("active",n);
+            }
+            case "metrics" -> row("queue",MotionTimers.size(level),"gameTime",level.getGameTime(),
+                "events",EVENTS,"packets",packets,"bytes",bytes,"actions",actions,"denied",denied,"size",GRID.size());
+            case "inspect" -> inspect(subject,level,pos,part,slot,field(a,"socket",""));
+            case "request" -> {
+                var t = PropActions.state(level,pos,part).orElseThrow();
+                long id = a.has("instance") ? a.get("instance").getAsLong() : t.instance();
+                long r = a.has("revision") ? a.get("revision").getAsLong() : t.revision();
+                boolean accepted = PropActions.request(level,pos,part,a.get("open").getAsBoolean(),id,r);
+                yield row("ok",accepted,"part",state(level,pos,part));
+            }
+            case "seed" -> {
+                var d = FixtureData.get(level,pos);
+                require(d != null && d.slot(slot),"Missing storage slot");
+                var item = item(a);
+                if (a.has("title")) item.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                    net.minecraft.network.chat.Component.literal(a.get("title").getAsString()));
+                d.items().setItem(slot,item);
+                yield row("ok",true,"version",d.contentVersion);
+            }
+@SIT@
+            case "stand" -> {
+                subject.stopRiding();
+                yield row("ok",!subject.isPassenger());
+            }
+            default -> player((ServerPlayer)subject,a,pos,action);
+        };
+    }
+
+    private static ItemStack item(JsonObject a) {
+        var key = ResourceLocation.parse(field(a,"item","minecraft:air"));
+        var item = BuiltInRegistries.ITEM.getOptional(key).orElseThrow();
+        var value = new ItemStack(item,count(a,"count",1));
+        require(value.getCount() >= 0 && value.getCount() <= value.getMaxStackSize(), "Invalid stack");
+        return value;
+    }
+
+    private static JsonObject state(ServerLevel level,BlockPos pos,String part) {
+        var s = PropActions.state(level,pos,part).orElse(null);
+        return s == null ? null : row("instance",s.instance(),"revision",s.revision(),"open",s.goalOpen(),
+            "moving",s.moving(),"phase",s.phase(),"length",s.length(),"due",s.dueTick(),"inventory",s.inventoryRevision());
+    }
+
+    private static JsonObject inspect(Entity actor,ServerLevel level,BlockPos pos,String part,int slot,String socket) {
+        var d = FixtureData.get(level,pos);
+        var stack = d != null && d.slot(slot) ? d.items().getItem(slot) : ItemStack.EMPTY;
+        var out = row("part",state(level,pos,part),"queue",MotionTimers.size(level),"gameTime",level.getGameTime(),
+            "block",BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString(),
+            "blockEntity",d!=null,"item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),"count",stack.getCount(),
+            "public",d != null && d.motion != null ? d.motion.snapshot().toString() : "",
+            "riding",actor.isPassenger());
+        if (!socket.isEmpty()) PropActions.socket(level,pos,socket).ifPresent(point -> {
+            Vec3 p = point.subtract(Vec3.atLowerCornerOf(pos)).scale(16);
+            out.add("socket",JSON.toJsonTree(new double[]{p.x,p.y,p.z}));
+        });
+        if (actor instanceof ServerPlayer user) {
+            out.addProperty("menuRows",user.containerMenu instanceof ChestMenu menu ? menu.getRowCount() : 0);
+            out.addProperty("held",BuiltInRegistries.ITEM.getKey(user.getMainHandItem().getItem()).toString());
+            out.addProperty("heldCount",user.getMainHandItem().getCount());
+            out.addProperty("heldName",user.getMainHandItem().getHoverName().getString());
+        }
+        return out;
+    }
+
+    private static JsonObject player(ServerPlayer user,JsonObject a,BlockPos pos,String action) {
+        return switch (action) {
+            case "hand" -> {
+                user.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,item(a));
+                user.inventoryMenu.broadcastChanges();
+                yield row("ok",true);
+            }
+            case "fill" -> {
+                require(a.has("id"), "Use a scripted test player");
+                for (int i=0;i<Inventory.INVENTORY_SIZE;i++) {
+                    user.getInventory().setItem(i, item(a));
+                }
+                yield row("ok",true);
+            }
+            case "menu" -> {
+                user.closeContainer();
+                yield row("ok",true);
+            }
+            case "aim","prepare","use" -> {
+                if (a.has("point")) {
+                    Vec3 target = Vec3.atLowerCornerOf(pos).add(vector(a,"point").scale(1.0/16));
+                    Vec3 v = target.subtract(user.getEyePosition());
+                    user.setYRot((float)Math.toDegrees(Math.atan2(-v.x,v.z)));
+                    user.setXRot((float)-Math.toDegrees(Math.atan2(v.y,v.horizontalDistance())));
+                }
+                var hit = MotionRay.pick(user);
+                PENDING.remove(user.getUUID());
+                if (hit == null) yield row("ok",false,"region","");
+                var click = MotionClick.intent(user,hit);
+                boolean actual = "use".equals(action);
+                if ("prepare".equals(action)) PENDING.put(user.getUUID(),click);
+                boolean valid = click.pos().equals(pos);
+                yield row("ok",valid && (!actual || click.accept(user)),
+                    "region",hit.definition()==null ? "" : hit.definition().name(),
+                    "revision",click.revision(),"content",click.content());
+            }
+            case "submit" -> {
+                var click = PENDING.remove(user.getUUID());
+                yield row("ok",click!=null && click.accept(user));
+            }
+            default -> throw new IllegalArgumentException("Unknown prop probe " + action);
+        };
+    }
+}

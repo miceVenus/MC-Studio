@@ -1,0 +1,116 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/** Orientation, attachment and baked shapes. No per-instance or tick state. */
+abstract class StudioBlock extends Block {
+    enum Mount { NONE, FLOOR, WALL, CEILING }
+
+    private final Mount mount;
+    private final double rebound;
+
+    StudioBlock(Properties properties, Mount mount, double rebound) {
+        super(properties);
+        this.mount = mount;
+        this.rebound = rebound;
+    }
+
+    static VoxelShape union(double... bounds) {
+        VoxelShape shape = Shapes.empty();
+        for (int k = 0; k < bounds.length; k += 6) {
+            shape = Shapes.or(shape, box(bounds[k], bounds[k + 1], bounds[k + 2],
+                                         bounds[k + 3], bounds[k + 4], bounds[k + 5]));
+        }
+        return shape;
+    }
+
+    static Direction front(BlockState state) {
+        return state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(Direction.SOUTH);
+    }
+
+    @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
+        var state = defaultBlockState();
+        if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            Direction front = context.getHorizontalDirection().getOpposite();
+            if (mount == Mount.WALL) {
+                front = context.getClickedFace();
+                if (!front.getAxis().isHorizontal()) return null;
+            }
+            state = state.setValue(BlockStateProperties.HORIZONTAL_FACING, front);
+        }
+        var world = context.getLevel();
+        var pos = context.getClickedPos();
+        if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
+            state = state.setValue(BlockStateProperties.WATERLOGGED, world.getFluidState(pos).getType() == Fluids.WATER);
+        }
+        return state.canSurvive(world, pos) ? state : null;
+    }
+
+    @Override protected boolean canSurvive(BlockState state, LevelReader world, BlockPos pos) {
+        if (mount == Mount.NONE) return true;
+        Direction side = switch (mount) {
+            case WALL -> front(state).getOpposite();
+            case CEILING -> Direction.UP;
+            default -> Direction.DOWN;
+        };
+        BlockPos support = pos.relative(side);
+        return world.getBlockState(support).isFaceSturdy(world, support, side.getOpposite());
+    }
+
+    @Override protected BlockState updateShape(BlockState state, Direction side, BlockState other,
+                                                LevelAccessor world, BlockPos pos, BlockPos neighbor) {
+        if (state.getOptionalValue(BlockStateProperties.WATERLOGGED).orElse(false)) {
+            world.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(world));
+        }
+        return state.canSurvive(world, pos) ? super.updateShape(state, side, other, world, pos, neighbor)
+                                            : Blocks.AIR.defaultBlockState();
+    }
+
+    @Override protected FluidState getFluidState(BlockState state) {
+        return state.getOptionalValue(BlockStateProperties.WATERLOGGED).orElse(false)
+            ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+    }
+
+    @Override protected BlockState rotate(BlockState state, Rotation rotation) {
+        return state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
+            ? state.setValue(BlockStateProperties.HORIZONTAL_FACING, rotation.rotate(front(state))) : state;
+    }
+
+    @Override protected BlockState mirror(BlockState state, Mirror mirror) {
+        return rotate(state, mirror.getRotation(front(state)));
+    }
+
+    @Override public void fallOn(Level world, BlockState state, BlockPos pos, Entity entity, float distance) {
+        if (rebound > 0 && !entity.isSuppressingBounce()) {
+            entity.causeFallDamage(distance, 0, world.damageSources().fall());
+        } else {
+            super.fallOn(world, state, pos, entity, distance);
+        }
+    }
+
+    @Override public void updateEntityAfterFallOn(BlockGetter world, Entity entity) {
+        if (rebound <= 0 || entity.isSuppressingBounce()) {
+            super.updateEntityAfterFallOn(world, entity);
+            return;
+        }
+        var v = entity.getDeltaMovement();
+        if (v.y < 0) entity.setDeltaMovement(v.x, -rebound * v.y, v.z);
+    }
+}

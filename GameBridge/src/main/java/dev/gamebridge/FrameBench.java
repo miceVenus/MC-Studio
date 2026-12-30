@@ -41,9 +41,11 @@ public final class FrameBench {
             var entity=lab.find(item.getAsString());
             check(entity instanceof LivingEntity && ids.add(entity.getUUID()),"Expected unique living subjects");
         }
-        check(!ids.isEmpty()&&ids.size()<=128,"Use 1..128 subjects");
         var variant=opt(args,"variant","baseline");
-        check(Set.of("baseline","no_glow","no_animation","no_particles","no_lod").contains(variant)||variant.matches("lod_[0-7]"),"Unknown variant");
+        boolean scene=variant.equals("scene") || variant.equals("scene_fenced");
+        check(scene ? ids.isEmpty() : !ids.isEmpty() && ids.size()<=128,
+                "Use 1..128 living subjects, or variant=scene with an empty subject list");
+        check(scene||Set.of("baseline","no_glow","no_animation","no_particles","no_lod").contains(variant)||variant.matches("lod_[0-7]"),"Unknown variant");
         var job=new Job(key,variant,ids,integer(args,"warmupMs",0,60000,2000),
                 integer(args,"durationMs",500,120000,8000),expires);
         scheduled=true;
@@ -87,6 +89,7 @@ public final class FrameBench {
             var mc=Minecraft.getInstance();
             check(System.currentTimeMillis()<j.expires-100 && mc.level!=null && mc.player!=null && !mc.isPaused(),
                     "Benchmark expired, paused or disconnected");
+            j.waitForSlot();
             long now=System.nanoTime();
             if(now<j.ready)return;
             if(j.start==0){
@@ -110,6 +113,10 @@ public final class FrameBench {
             GL33.glQueryCounter(j.queries[j.pending+1],GL33.GL_TIMESTAMP);
             j.busy[j.pending/2]=true;j.pending=-1;
         }
+        if(j!=null && j.fences!=null){
+            j.fences[j.slot]=GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+            j.slot=1-j.slot;
+        }
     }
     private void finish(Exception error){
         Job j=current;
@@ -127,6 +134,7 @@ public final class FrameBench {
             restore(MEASURE,j.priorMeasure);
             restore(TIER,j.priorTier);
             if(j.queries!=null)GL15.glDeleteQueries(j.queries);
+            if(j.fences!=null)for(long fence:j.fences)if(fence!=0)GL32.glDeleteSync(fence);
             if(j.restore!=null)j.restore.run();
         }
         if(error==null)bridge.reply(j.key,result);else bridge.fail(j.key,error.toString());
@@ -181,6 +189,8 @@ public final class FrameBench {
         long ready,start,last;
         int pending=-1;
         int[] queries;
+        long[] fences;
+        int slot;
         Stats first;
         Runnable restore;
         Job(String key,String variant,Set<UUID> ids,int warm,int ms,long expires){
@@ -189,6 +199,10 @@ public final class FrameBench {
             this.duration=ms*1_000_000L;this.expires=expires;
         }
         void init(){
+            if(variant.equals("scene_fenced")){
+                check(GL.getCapabilities().OpenGL32,"scene_fenced needs OpenGL 3.2");
+                fences=new long[2];
+            }
             var window=Minecraft.getInstance().getWindow();
             oldCap=window.getFramerateLimit();
             window.setFramerateLimit(net.minecraft.client.Options.UNLIMITED_FRAMERATE_CUTOFF);
@@ -202,6 +216,16 @@ public final class FrameBench {
                 GL15.glGenQueries(queries);
             }
             ready=System.nanoTime()+warm*1_000_000L;
+        }
+        // Optional scene-only control for drivers that queue many frames then block a single swap.
+        // Leave both vanilla pacing and existing entity measurements untouched unless explicitly selected.
+        void waitForSlot(){
+            if(fences==null || fences[slot]==0)return;
+            int result=GL32.glClientWaitSync(fences[slot],GL32.GL_SYNC_FLUSH_COMMANDS_BIT,1_000_000_000L);
+            check(result==GL32.GL_ALREADY_SIGNALED || result==GL32.GL_CONDITION_SATISFIED,
+                "GPU did not complete a scene frame in 1 second");
+            GL32.glDeleteSync(fences[slot]);
+            fences[slot]=0;
         }
         int drain(){
             if(queries==null)return -1;
@@ -225,7 +249,7 @@ public final class FrameBench {
             var counters=Stats.read().since(first);
             drain();
             var mc=Minecraft.getInstance();
-            var variantOk=variant.equals("baseline")||variant.equals("no_particles")||(!models.isEmpty()&&supported);
+            var variantOk=variant.equals("scene")||variant.equals("scene_fenced")||variant.equals("baseline")||variant.equals("no_particles")||(!models.isEmpty()&&supported);
             boolean measured=timing && draws>0;
             if(force>=0 && !measured)variantOk=false;
             return obj("variant",variant,"supported",variantOk,"expected",ids.size(),"seen",seen,

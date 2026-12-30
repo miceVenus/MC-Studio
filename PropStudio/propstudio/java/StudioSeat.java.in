@@ -1,0 +1,156 @@
+package @PACKAGE@;
+
+import java.util.List;
+import java.util.function.Supplier;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.vehicle.DismountHelper;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/** One tiny vehicle while occupied. An unoccupied chair has no entity, BE or ticker. */
+final class StudioSeat extends Entity {
+    private static final DeferredRegister<EntityType<?>> TYPES =
+        DeferredRegister.create(Registries.ENTITY_TYPE, StudioProps.ID);
+    static final Supplier<EntityType<StudioSeat>> TYPE = TYPES.register("prop_seat", () ->
+        EntityType.Builder.<StudioSeat>of(StudioSeat::new, MobCategory.MISC).sized(0.05F, 0.05F)
+            .noSummon().fireImmune().clientTrackingRange(8).updateInterval(40)
+            .build(StudioProps.ID + ":prop_seat"));
+
+    static void install(IEventBus bus) {
+        TYPES.register(bus);
+        if (FMLEnvironment.dist.isClient()) SeatClient.install(bus);
+    }
+
+    private BlockPos anchor = BlockPos.ZERO;
+    private String block = "";
+    private boolean detaching;
+
+    private StudioSeat(EntityType<? extends StudioSeat> type, Level level) {
+        super(type, level);
+        noPhysics = true;
+        setNoGravity(true);
+        setInvulnerable(true);
+    }
+
+    private static List<StudioSeat> attached(ServerLevel level, BlockPos pos) {
+        return level.getEntitiesOfClass(StudioSeat.class, new AABB(pos).inflate(0.2, 1, 0.2),
+            s -> s.anchor.equals(pos) && s.isAlive());
+    }
+
+    static void release(ServerLevel level, BlockPos pos) {
+        for (StudioSeat s : attached(level, pos)) s.detach();
+    }
+
+    static boolean sit(StudioFixture prop, ServerLevel level, BlockPos pos, LivingEntity rider) {
+        if (prop.seat.isEmpty() || rider.level() != level || rider.isPassenger() || rider.isSleeping()
+                || !rider.isAlive() || rider.isSpectator() || rider.isShiftKeyDown()
+                || rider.distanceToSqr(Vec3.atCenterOf(pos)) > 64) return false;
+        for (StudioSeat s : attached(level, pos)) {
+            if (s.isVehicle()) return false;
+            s.discard();
+        }
+        var state = level.getBlockState(pos);
+        var socket = prop.sockets.get(prop.seat);
+        Vec3 p = StudioFixture.worldPoint(state, pos, socket.point());
+        var s = new StudioSeat(TYPE.get(), level);
+        var offset = rider.getVehicleAttachmentPoint(s);
+        double radius = rider.getBbWidth() * 0.5;
+        double height = Math.max(0.25, rider.getBbHeight() - offset.y - seatOffset(rider));
+        var space = new AABB(p.x - radius, p.y + 0.001, p.z - radius, p.x + radius, p.y + height, p.z + radius);
+        if (!level.noCollision(rider, space)) return false;
+        s.anchor = pos.immutable();
+        s.block = prop.key;
+        float yaw = StudioBlock.front(state).toYRot() + (float) socket.rotation().y;
+        s.moveTo(p.x, p.y, p.z, yaw, 0);
+        if (!level.addFreshEntity(s)) return false;
+        float before = rider.getYRot();
+        rider.setYRot(yaw);
+        if (!rider.startRiding(s, true)) {
+            rider.setYRot(before);
+            s.discard();
+            return false;
+        }
+        rider.setYBodyRot(yaw);
+        rider.setYHeadRot(yaw);
+        s.positionRider(rider);
+        return true;
+    }
+
+    private void detach() {
+        detaching = true;
+        ejectPassengers();
+        discard();
+    }
+
+    private static double seatOffset(Entity rider) {
+        // Unlike players, villagers use a zero vehicle offset. Place their hips on the socket.
+        return rider instanceof net.minecraft.world.entity.npc.Villager v ? 0.57 * v.getAgeScale() * v.getScale() : 0;
+    }
+
+    @Override protected Vec3 getPassengerAttachmentPoint(Entity rider, EntityDimensions size, float partial) {
+        return new Vec3(0,-seatOffset(rider),0);
+    }
+
+    @Override public Vec3 getDismountLocationForPassenger(LivingEntity rider) {
+        var front = Direction.fromYRot(getYRot());
+        for (Direction side : List.of(front, front.getClockWise(), front.getCounterClockWise(), front.getOpposite())) {
+            BlockPos next = anchor.relative(side);
+            if (!level().hasChunkAt(next)) continue;
+            for (int delta : new int[]{0, 1, -1}) {
+                Vec3 safe = DismountHelper.findSafeDismountLocation(rider.getType(), level(), next.above(delta), true);
+                if (safe != null && DismountHelper.canDismountTo(level(), safe, rider, Pose.STANDING)) return safe;
+            }
+        }
+        return Vec3.atBottomCenterOf(anchor.above());
+    }
+
+    @Override protected void removePassenger(Entity rider) {
+        super.removePassenger(rider);
+        // Keep the vehicle valid until LivingEntity.dismountVehicle has asked for a safe destination.
+        if (!detaching && level() instanceof ServerLevel server && server.hasChunkAt(anchor)
+                && server.getBlockState(anchor).getBlock() instanceof StudioFixture prop && block.equals(prop.key)) {
+            PropActions.hooks.changed(prop.action(server, anchor, rider, "stand", "", prop.exitMotion));
+@EXIT@
+        }
+    }
+
+    @Override public void tick() {
+        super.tick();
+        if (level() instanceof ServerLevel server) {
+            if (!isVehicle()) {
+                discard();
+            } else if (server.hasChunkAt(anchor)) {
+                var state = server.getBlockState(anchor);
+                if (!(state.getBlock() instanceof StudioFixture prop) || !prop.key.equals(block) || prop.seat.isEmpty()
+                        || position().distanceToSqr(StudioFixture.worldPoint(state, anchor, prop.sockets.get(prop.seat).point())) > 1e-4) {
+                    detach();
+                }
+            }
+        }
+    }
+
+    @Override public boolean canUsePortal(boolean passenger) { return false; }
+
+    // Vanilla saves an NPC as passenger of its vehicle. Do not mark this type noSave.
+    @Override public boolean shouldBeSaved() { return isVehicle() && super.shouldBeSaved(); }
+    @Override protected void defineSynchedData(SynchedEntityData.Builder data) {}
+    @Override protected void readAdditionalSaveData(CompoundTag tag) {
+        anchor = BlockPos.of(tag.getLong("Seat"));
+        block = tag.getString("Fixture");
+    }
+    @Override protected void addAdditionalSaveData(CompoundTag tag) {
+        tag.putLong("Seat", anchor.asLong());
+        tag.putString("Fixture", block);
+    }
+}

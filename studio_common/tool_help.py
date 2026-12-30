@@ -5,6 +5,42 @@ from difflib import get_close_matches
 from itertools import islice
 
 EXAMPLES = {
+    "prop_init": {"output": "PropStudio/props/cocoa.json", "preset": "chocolate"},
+    "prop_read": {"source": "PropStudio/props/cocoa.json"},
+    "prop_inspect": {"source": "PropStudio/props/cocoa.json", "block": "milk_chocolate_stairs"},
+    "prop_extract": {
+        "source": "PropStudio/props/cocoa.json",
+        "block": "milk_chocolate_stairs",
+        "output": "out/stairs.json",
+        "dry_run": True,
+    },
+    "prop_probe": {
+        "source": "PropStudio/props/drawer.json",
+        "block": "walnut_drawer",
+        "ticks": [0, 3, 8],
+        "ray": [[8, 28, 19], [8, 3, 19]],
+    },
+    "prop_patch": {
+        "source": "PropStudio/props/cocoa.json",
+        "changes": {"families.milk_chocolate.hardness": 2},
+        "dry_run": True,
+    },
+    "prop_history": {"source": "PropStudio/props/cocoa.json"},
+    "prop_restore": {
+        "source": "PropStudio/props/cocoa.json",
+        "revision": "PREVIOUS_REVISION",
+        "dry_run": True,
+    },
+    "prop_validate": {"source": "PropStudio/props/cocoa.json", "strict": True},
+    "prop_preview": {"source": "PropStudio/props/cocoa.json", "output": "cocoa.html"},
+    "prop_render": {
+        "source": "PropStudio/props/cocoa.json",
+        "output": "cocoa.png",
+        "layers": ["model", "collision"],
+    },
+    "prop_catalog": {"source": "PropStudio/props/cocoa.json", "output": "catalog.json"},
+    "prop_bundle": {"source": "PropStudio/props/cocoa.json", "output": "out/cocoa.zip"},
+    "prop_export": {"source": "PropStudio/props/cocoa.json", "output": "out/cocoa", "dry_run": True},
     "entity_check": {"id": "crystal_crab"},
     "entity_read": {"id": "crystal_crab"},
     "entity_preview": {"id": "crystal_crab"},
@@ -12,6 +48,7 @@ EXAMPLES = {
     "entity_render": {"id": "crystal_crab", "clip": "slam", "tick": 16},
     "battle_check": {"suite": "crystal_crab"},
     "lab_status": {},
+    "lab_prop_timeline": {"plugin": "workshop", "action": "start", "pos": [0, 0, 0]},
     "lab_photo": {"frames": 1},
     "lab_command": {"op": "block", "args": {"pos": [0, 0, 0]}},
     "scene_guide": {"topic": "build"},

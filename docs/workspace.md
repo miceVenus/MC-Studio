@@ -2,13 +2,14 @@
 
 [总览](../README.md) · [Agent 接入](agents.md) · [游戏集成](integration.md)
 
-## 一个仓库，六个模块
+## 一个仓库，七个模块
 
-MC Studio 使用普通 Git 目录，克隆一次即可取得全部源码。仓库根目录的 [pyproject.toml](../pyproject.toml) 管理 Python 发行包与七个命令入口。[mcstudio](../mcstudio/) 负责找到模块、选择工作区和分派请求。[studio_common](../studio_common/README.md) 保留通用的文档、预览和交换逻辑。算法和具体操作由各模块实现。
+MC Studio 使用普通 Git 目录，克隆一次即可取得全部源码。仓库根目录的 [pyproject.toml](../pyproject.toml) 管理 Python 发行包与九个命令入口。[mcstudio](../mcstudio/) 负责找到模块、选择工作区和分派请求。[studio_common](../studio_common/README.md) 保留通用的文档、预览和交换逻辑。算法和具体操作由各模块实现。
 
 | 原命令 | 统一子命令 | 工作区数据 |
 | --- | --- | --- |
 | `blockstudio` | `block` | `scenes/命名空间/场景.json` |
+| `propstudio` | `prop` | [自定义方块与陈设](../PropStudio/README.md) `PropStudio/props/` |
 | `entitystudio` | `entity` | `EntityStudio/entities/` 和 `EntityStudio/inbox/` |
 | `vfxstudio` | `vfx` | 建议放在 `VFXStudio/`，可显式指定文件 |
 | `worldstudio` | `world` | 建议放在 `WorldStudio/`，可显式指定文件 |
@@ -18,6 +19,10 @@ MC Studio 使用普通 Git 目录，克隆一次即可取得全部源码。仓�
 `mcstudio init 目录` 创建含示例的工作区。`mcstudio demo 目录` 额外生成场地、绑定、运行时资源和验证结果。两条命令各自使用新的目录。`mcstudio --root 目录 子命令` 切换模块的工作目录。`mcstudio mcp --root 目录` 对应一个工程，切换工程时重启服务。工程内的文件仍使用各模块原有格式。
 
 省略 `--root` 时，源码版沿用原模块的默认目录和环境变量。安装 wheel 后，从工作区根目录执行命令，或显式使用 `--root`。构建 GameBridge、BlockStudio 探针和 EntityStudio 的开发 Mod 需要完整的源码及 Gradle 工程。请在源码根目录构建，普通数据工作区只存项目输入和结果。要给自有 Mod 导出代码时，可在数据工作区直接使用 `entity export-runtime` 或 `vfx player`。
+
+## 素材导入
+
+[工作区导入器](assets.md)属于统一命令。来源适配器只负责读取清单，原生文档交给对应 Studio 校验。工作区在 `.mcstudio/imports/` 保存导入记录，三个编辑器继续使用原有的 JSON 格式和路径。
 
 ## 单独运行模块
 

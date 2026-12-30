@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COPIES = {
-    "EntityStudio/entitystudio": ("atomic", "browser", "jdk", "java_names"),
+    "EntityStudio/entitystudio": ("atomic", "browser", "jdk", "java_names", "rig", "neoforge"),
     "GameBridge/gamebridge": ("atomic", "jdk", "tool_help"),
 }
 

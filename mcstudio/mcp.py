@@ -36,6 +36,12 @@ class Server:
             self.workspace = scenes.Workspace(root)
             for tool in scenes.TOOLS:
                 self.register(tool, "block")
+        if "prop" in selected:
+            from propstudio import mcp as props
+
+            self.props = props
+            for tool in props.TOOLS:
+                self.register(tool, "prop")
         self.projects = {}
         for module in ("vfx", "world"):
             if module in selected:
@@ -85,6 +91,8 @@ class Server:
             )
         if module == "block":
             return self.scenes.dispatch(self.workspace, req)
+        if module == "prop":
+            return transport.success(req["id"], self.props.call(self.root, name, args))
         result = mcp.call(self.projects[module], self.root, name, args)
         return transport.success(req["id"], result)
 

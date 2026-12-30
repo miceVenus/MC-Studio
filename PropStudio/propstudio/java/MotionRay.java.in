@@ -1,0 +1,107 @@
+package @PACKAGE@;
+
+import org.joml.Matrix4f;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/** Bounded click-time broad phase. Rotated hit boxes are tested in bind space, even outside the root cell. */
+record MotionRay(Motion motion, int region, Vec3 point) {
+    StudioFixture.Region definition() {
+        return region < 0 ? null : motion.data.prop.regions[region];
+    }
+
+    Motion.Track track() {
+        var r = definition();
+        String part = r == null ? motion.data.prop.defaultPart : r.part();
+        if (part.isEmpty() && r != null && !r.bone().isEmpty()) return motion.tracks[motion.rig.owner(r.bone())];
+        return motion.get(part);
+    }
+
+    boolean inventory() {
+        var r = definition();
+        return r != null && ("take".equals(r.action()) || "insert".equals(r.action()));
+    }
+
+    private static boolean eligible(Player player, Motion m, StudioFixture.Region r) {
+        if (!r.matches().test(m.data.getBlockState())) return false;
+        if ("inventory".equals(r.action())) {
+            var spec = m.data.spec;
+            return spec != null && (spec.requires().isEmpty() || m.opened(spec.requires()));
+        }
+        boolean take = "take".equals(r.action());
+        if (!take && !"insert".equals(r.action())) return true;
+        var t = m.get(r.part());
+        if (t == null || !t.opened()) return false;
+        boolean hasItem = player.level().isClientSide ? t.present : !m.data.items().getItem(t.part.slot).isEmpty();
+        return take ? hasItem : !hasItem && !player.getMainHandItem().isEmpty();
+    }
+
+    private static double distance(AABB box, Vec3 from, Vec3 to) {
+        if (box.contains(from)) return 0;
+        var hit = box.clip(from, to);
+        return hit.isEmpty() ? Double.POSITIVE_INFINITY : from.distanceTo(hit.get());
+    }
+
+    static MotionRay pick(Player player) {
+        if (!player.isAlive() || player.isSpectator() || player.isSecondaryUseActive()) return null;
+        var level = player.level();
+        Vec3 eye = player.getEyePosition(), look = player.getLookAngle();
+        double reach = Math.min(12.0, player.blockInteractionRange());
+        Vec3 end = eye.add(look.scale(reach));
+        var solid = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        double first = solid.getType() == HitResult.Type.MISS ? reach : eye.distanceTo(solid.getLocation());
+        // A one-cell overhang plus a small rounding margin. No global scan, no forced chunk load.
+        AABB query = new AABB(eye, eye.add(look.scale(first))).inflate(1.07);
+        MotionRay hit = null;
+        double best = reach + 1e-6;
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(query.minX,query.minY,query.minZ),
+                                                   BlockPos.containing(query.maxX,query.maxY,query.maxZ))) {
+            if (!level.hasChunkAt(pos)) continue;
+            var state = level.getBlockState(pos);
+            if (!(state.getBlock() instanceof StudioFixture prop) || prop.rig == null || !prop.rig.intercept
+                    || !(level.getBlockEntity(pos) instanceof FixtureData root) || root.isRemoved()) continue;
+            var m = root.motion;
+            boolean same = solid.getType() == HitResult.Type.BLOCK && solid.getBlockPos().equals(pos);
+            if (prop.regions.length == 0) {
+                if (same && first < best) {
+                    best = first;
+                    hit = new MotionRay(m, -1, solid.getLocation());
+                }
+                continue;
+            }
+            var a = StudioFixture.localPoint(state, pos, eye);
+            var b = StudioFixture.localPoint(state, pos, end);
+            double limit = 16 * Math.min(best, same ? reach : first);
+            // Use authored fixed geometry inside this block so a closed case cannot be looted through the back.
+            for (var obstacle : m.rig.fixed) limit = Math.min(limit, distance(obstacle, a, b));
+            for (int i = 0; i < prop.regions.length; i++) {
+                var region = prop.regions[i];
+                if (!eligible(player, m, region)) continue;
+                Vec3 u = a, v = b;
+                if (!region.bone().isEmpty()) {
+                    var t = m.tracks[m.rig.owner(region.bone())];
+                    int k = t.part.index(region.bone());
+                    Matrix4f inverse = new Matrix4f(t.pose(level.getGameTime(), 0)[k]).invertAffine();
+                    u = Rig.apply(inverse, a);
+                    v = Rig.apply(inverse, b);
+                }
+                double d = distance(region.box(), u, v);
+                if (d > limit + 0.001 || d >= best * 16 - 0.0001) continue;
+                best = d / 16;
+                hit = new MotionRay(m, i, eye.add(look.scale(best)));
+            }
+        }
+        if (hit != null) {
+            var entities = ProjectileUtil.getEntityHitResult(player, eye, hit.point(),
+                new AABB(eye, hit.point()).inflate(1), e -> !e.isSpectator() && e.isPickable(), best * best);
+            if (entities != null) return null;
+        }
+        return hit;
+    }
+}

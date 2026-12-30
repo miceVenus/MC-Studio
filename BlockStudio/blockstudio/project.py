@@ -35,7 +35,11 @@ class Document(dict):
         return cls(mapping(load(path), "scene"), path.parent, root=root, chain=(*chain, path))
 
     def context(self, doc):
-        return Document(doc, self.folder, root=self.root, chain=self.chain)
+        return type(self)(doc, self.folder, root=self.root, chain=self.chain)
+
+    def open_reference(self, filename):
+        """Allow an embedding application to restrict references to a snapshot."""
+        return Document.read(self.folder / filename, root=self.root, chain=self.chain)
 
 
 def reference(builder, node, pose, owner, mode):
@@ -59,7 +63,7 @@ def reference(builder, node, pose, owner, mode):
         "Expected a project-relative .json reference",
         "reference",
     )
-    doc = Document.read(scene.source.folder / filename, root=scene.source.root, chain=scene.source.chain)
+    doc = scene.source.open_reference(filename)
     relative = doc.chain[-1].relative_to(doc.root).as_posix()
     revision = History.digest(doc)
     require(

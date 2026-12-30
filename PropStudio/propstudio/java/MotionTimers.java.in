@@ -1,0 +1,112 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.NavigableSet;
+import java.util.TreeSet;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+
+/** One deadline per moving part: next state boundary or endpoint, whichever comes first. */
+final class MotionTimers {
+    private static final IdentityHashMap<ServerLevel, MotionTimers> QUEUES = new IdentityHashMap<>();
+    private static final Comparator<Motion.Track> ORDER = Comparator
+        .comparingLong((Motion.Track t) -> t.wake())
+        .thenComparingLong(t -> t.owner.instance)
+        .thenComparingInt(t -> t.index);
+    private final NavigableSet<Motion.Track> deadlines = new TreeSet<>(ORDER);
+    private final Map<ChunkPos, LinkedHashSet<Motion.Track>> waiting = new HashMap<>();
+    private int waitingCount;
+
+    static void install() {
+        NeoForge.EVENT_BUS.addListener(MotionTimers::end);
+        NeoForge.EVENT_BUS.addListener(MotionTimers::unload);
+    }
+
+    static int size(ServerLevel level) {
+        var tasks = QUEUES.get(level);
+        return tasks == null ? 0 : tasks.deadlines.size() + tasks.waitingCount;
+    }
+
+    static void cancel(ServerLevel level, Motion.Track track) {
+        remove(level, track, true);
+    }
+
+    static void remove(ServerLevel level, Motion.Track track, boolean cancelled) {
+        var tasks = QUEUES.get(level);
+        if (tasks == null) return;
+        if (!tasks.deadlines.remove(track)) {
+            if (tasks.waitingCount == 0) return;
+            var chunk = new ChunkPos(track.owner.data.getBlockPos());
+            var bucket = tasks.waiting.get(chunk);
+            if (bucket == null || !bucket.remove(track)) return;
+            tasks.waitingCount--;
+            if (bucket.isEmpty()) tasks.waiting.remove(chunk);
+        }
+        // @observe if (cancelled) PropTimeline.track(level, "cancel", track);
+    }
+
+    static void schedule(ServerLevel level, Motion.Track track) {
+        var tasks = QUEUES.computeIfAbsent(level, unused -> new MotionTimers());
+        if (!tasks.deadlines.add(track)) return;
+        // @observe PropTimeline.track(level, "enqueue", track);
+    }
+
+    // Never call game logic while iterating waiting. A settle hook may cancel or reschedule
+    // any other track, including a different track in this chunk. Preserve original ordering.
+    private void resume(ServerLevel level) {
+        if (waitingCount == 0) return;
+        var it = waiting.values().iterator();
+        while (it.hasNext()) {
+            var bucket = it.next();
+            if (!level.hasChunkAt(bucket.getFirst().owner.data.getBlockPos())) continue;
+            it.remove();
+            waitingCount -= bucket.size();
+            for (var track : bucket) {
+                deadlines.add(track);
+                // @observe PropTimeline.track(level, "resume", track);
+            }
+        }
+    }
+
+    private static void end(LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        var tasks = QUEUES.get(level);
+        if (tasks == null) return;
+        long now = level.getGameTime();
+        // A chunk can lose its FULL ticket and regain it before it unloads.
+        // The same BE survives in this case and never gets a second onLoad callback.
+        // Keep its deadline without loading anything. detach() still cancels an actual unload.
+        tasks.resume(level);
+        var deadlines = tasks.deadlines;
+        while (!deadlines.isEmpty() && deadlines.first().wake() <= now) {
+            Motion.Track track = deadlines.pollFirst();
+            FixtureData root = track.owner.data;
+            if (!track.moving || root.isRemoved() || !track.owner.loaded) continue;
+            if (!level.hasChunkAt(root.getBlockPos())) {
+                var chunk = new ChunkPos(root.getBlockPos());
+                if (tasks.waiting.computeIfAbsent(chunk, unused -> new LinkedHashSet<>()).add(track))
+                    tasks.waitingCount++;
+                // @observe PropTimeline.track(level, "defer", track);
+                continue;
+            }
+            if (level.getBlockEntity(root.getBlockPos()) != root) {
+                // @observe PropTimeline.track(level, "replaced", track);
+                continue;
+            }
+            track.owner.settle(level, track, false);
+        }
+        if (deadlines.isEmpty() && tasks.waitingCount == 0) QUEUES.remove(level);
+    }
+
+    private static void unload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel server) QUEUES.remove(server);
+    }
+}

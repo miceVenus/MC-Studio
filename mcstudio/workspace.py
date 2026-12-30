@@ -6,6 +6,7 @@ from pathlib import Path
 
 MODULES = {
     "block": ("BlockStudio", "blockstudio.cli", "main", "Structures and voxel scenes"),
+    "prop": ("PropStudio", "propstudio.cli", "main", "Custom blocks, furniture and event-driven animation"),
     "entity": ("EntityStudio", "entitystudio.cli", "main", "Rigs, animation and attachment points"),
     "battle": ("BattleStudio", "battlestudio.cli", "main", "Combat scenarios and regression tests"),
     "vfx": ("VFXStudio", "VFXStudio.__main__", "run", "Effects, timelines and telegraphs"),
@@ -67,7 +68,14 @@ def create(folder):
     # Reserve the destination before writing any files. Never reuse a pre-existing project.
     files = {name: (ASSETS / name).read_bytes() for name in SEEDS}
     root.mkdir(parents=True, exist_ok=False)
-    for name in ("EntityStudio/inbox", "GameBridge/inbox", "scenes", "VFXStudio", "WorldStudio"):
+    for name in (
+        "EntityStudio/inbox",
+        "GameBridge/inbox",
+        "PropStudio/props",
+        "scenes",
+        "VFXStudio",
+        "WorldStudio",
+    ):
         (root / name).mkdir(parents=True)
     for name, data in files.items():
         path = root / name

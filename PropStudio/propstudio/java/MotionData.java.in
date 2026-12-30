@@ -1,0 +1,41 @@
+    final Motion motion;
+
+    @Override public void onLoad() {
+        super.onLoad();
+        if (motion != null) motion.attach();
+    }
+
+    @Override public void onChunkUnloaded() {
+        if (motion != null) motion.detach();
+        super.onChunkUnloaded();
+    }
+
+    @Override public void setRemoved() {
+        if (motion != null) motion.detach();
+        super.setRemoved();
+    }
+
+    @Override public void setBlockState(BlockState state) {
+        var before = getBlockState();
+        super.setBlockState(state);
+        if (motion != null && motion.loaded && level != null && level.isClientSide && before != state)
+            MotionClient.stateChanged(motion);
+    }
+
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider lookup) {
+        return motion == null ? new CompoundTag() : motion.snapshot();
+    }
+
+    // A newly placed block in an already-watched section does not get a chunk-load update tag.
+    @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return motion == null ? null : net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider lookup) {
+        if (motion != null) motion.receive(tag);
+    }
+
+    @Override public void onDataPacket(net.minecraft.network.Connection connection,
+            net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket packet, HolderLookup.Provider lookup) {
+        if (motion != null) motion.receive(packet.getTag());
+    }

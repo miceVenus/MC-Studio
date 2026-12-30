@@ -4,10 +4,11 @@
 
 > **目前仅确认 MC Studio 在 Windows 上可正常使用。** Linux、macOS 等其他平台的兼容性仍待验证。
 
-MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工具。用同一个工作区设计建筑、地形和实体，把动作与特效对齐，再用战斗场景检查命中时机。六个模块共用 `mcstudio` 命令和一个 MCP 服务。
+MC Studio 是一套面向 Minecraft Java 版模组开发者和 AI Agent 的工具。用同一个工作区制作自定义方块、设计建筑、地形和实体，把动作与特效对齐，再用战斗场景检查命中时机。七个模块共用 `mcstudio` 命令和一个 MCP 服务。
 
 | 模块 | 统一命令 | 负责的工作 |
 | --- | --- | --- |
+| [PropStudio](PropStudio/README.md) | `mcstudio prop` | 材质族、自定义方块、交互家具、短动画与 NeoForge 导出 |
 | [BlockStudio](BlockStudio/README.md) | `mcstudio block` | 建筑、关卡、结构 NBT、路径和承重标记 |
 | [EntityStudio](EntityStudio/README.md) | `mcstudio entity` | 模型、骨骼、动作、技能事件与挂点 |
 | [VFXStudio](VFXStudio/README.md) | `mcstudio vfx` | 时间轴、拖尾、几何预警、Photon 工程和 Java 播放器 |
@@ -42,7 +43,9 @@ mcstudio --root work/reef entity validate crystal_crab --strict
 mcstudio mcp --root work/reef --modules entity vfx battle
 ```
 
-最后一条命令启动供 Agent 连接的 MCP 服务。省略 `--modules` 可加载全部六个模块。实机验证需另行准备 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21。
+最后一条命令启动供 Agent 连接的 MCP 服务。省略 `--modules` 可加载全部七个模块。实机验证需另行准备 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21。
+
+已有 WEB-Atlas 导出目录时，用 `mcstudio --root work/reef assets import --from exports/observatory --catalog registries/blocks.json` 预检。默认只读，确认后只新增文件。用 `mcstudio --root work/reef assets status` 离线查看素材来源和本地改动。详见[素材导入与冲突处理](docs/assets.md)。
 
 [离线示例](docs/examples.md) · [Agent 接入](docs/agents.md) · [工作区与架构](docs/workspace.md) · [游戏集成](docs/integration.md) · [参与开发](CONTRIBUTING.md)
 

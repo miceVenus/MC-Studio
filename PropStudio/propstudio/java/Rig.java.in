@@ -1,0 +1,118 @@
+package @PACKAGE@;
+
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** Block-sized rigid motion. Shared by rendering, server hit tests and sockets. Coordinates in 1/16 blocks. */
+final class Rig {
+    final Part[] parts;
+    final AABB[] fixed;
+    final boolean intercept;
+    final int faces;
+    final int layer;
+
+    Rig(AABB[] fixed, boolean intercept, int faces, int layer, Part... parts) {
+        this.fixed = fixed;
+        this.intercept = intercept;
+        this.faces = faces;
+        this.layer = layer;
+        this.parts = parts;
+    }
+
+    int index(String key) {
+        for (int i = 0; i < parts.length; i++) if (parts[i].name.equals(key)) return i;
+        return -1;
+    }
+
+    int owner(String bone) {
+        for (int i = 0; i < parts.length; i++) if (parts[i].index(bone) >= 0) return i;
+        return -1;
+    }
+
+    static Vec3 apply(Matrix4f matrix, Vec3 point) {
+        Vector3f p = matrix.transformPosition(point.toVector3f());
+        return new Vec3(p.x, p.y, p.z);
+    }
+
+    record Bone(String name, int parent, Vec3 pivot, String model, float[] keys) {
+        private static final float DEG = (float) (Math.PI / 180);
+
+        void append(Matrix4f matrix, float tick, boolean smooth) {
+            if (keys.length == 0 || tick <= 0) return;
+            int i = 0;
+            while (i + 14 < keys.length && keys[i + 7] < tick) i += 7;
+            float alpha = Mth.clamp((tick - keys[i]) / (keys[i + 7] - keys[i]), 0, 1);
+            if (smooth) alpha = alpha * alpha * (3 - 2 * alpha);
+            float x = (float) pivot.x, y = (float) pivot.y, z = (float) pivot.z;
+            matrix.translate(x + value(i + 1, alpha), y + value(i + 2, alpha), z + value(i + 3, alpha))
+                  .rotateZYX(value(i + 6, alpha) * DEG, value(i + 5, alpha) * DEG, value(i + 4, alpha) * DEG)
+                  .translate(-x, -y, -z);
+        }
+
+        private float value(int i, float alpha) {
+            return Mth.lerp(alpha, keys[i], keys[i + 7]);
+        }
+    }
+
+    // Integer clip phase, independent of playback direction. On closing, the first
+    // closed sample is openFrom - 1, even after an interrupted or reversed motion.
+    record Collision(BooleanProperty property, int openFrom) {
+        int delay(boolean opening, int from) {
+            return Math.max(0, opening ? openFrom - from : from - (openFrom - 1));
+        }
+    }
+
+    static final class Part {
+        final String name, display, event, openSound, closeSound;
+        final boolean smooth, pulse, checkSpace;
+        final int length, slot;
+        final AABB sweep;
+        final Collision collision;
+        final Bone[] bones;
+        final Matrix4f[] closed, open;
+
+        Part(String name, int length, boolean smooth, boolean pulse, boolean checkSpace, AABB sweep, int slot,
+             String display, String event, String openSound, String closeSound, Collision collision, Bone... bones) {
+            this.name = name;
+            this.length = length;
+            this.smooth = smooth;
+            this.pulse = pulse;
+            this.checkSpace = checkSpace;
+            this.sweep = sweep;
+            this.collision = collision;
+            this.slot = slot;
+            this.display = display;
+            this.event = event;
+            this.openSound = openSound;
+            this.closeSound = closeSound;
+            this.bones = bones;
+            closed = evaluate(0);
+            open = evaluate(length);
+        }
+
+        int index(String bone) {
+            for (int i = 0; i < bones.length; i++) if (bones[i].name.equals(bone)) return i;
+            return -1;
+        }
+
+        Matrix4f[] pose(float tick) {
+            return tick <= 0 ? closed : tick >= length ? open : evaluate(tick);
+        }
+
+        private Matrix4f[] evaluate(float tick) {
+            Matrix4f[] matrices = new Matrix4f[bones.length];
+            for (int i = 0; i < bones.length; i++) {
+                Bone b = bones[i];
+                Matrix4f m = b.parent < 0 ? new Matrix4f() : new Matrix4f(matrices[b.parent]);
+                b.append(m, tick, smooth);
+                matrices[i] = m;
+            }
+            return matrices;
+        }
+    }
+}

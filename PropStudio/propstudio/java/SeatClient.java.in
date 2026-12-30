@@ -1,0 +1,55 @@
+package @PACKAGE@;
+
+import net.minecraft.client.renderer.entity.NoopRenderer;
+import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.VillagerRenderer;
+import net.minecraft.world.entity.npc.Villager;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+final class SeatClient {
+    private static SittingVillager sitting;
+
+    static void install(IEventBus bus) {
+        bus.addListener(SeatClient::register);
+        bus.addListener((EntityRenderersEvent.AddLayers event) -> sitting = new SittingVillager(event.getContext()));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SeatClient::renderRider);
+    }
+
+    private static void register(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(StudioSeat.TYPE.get(), NoopRenderer::new);
+    }
+
+    // The stock villager walk cycle ignores riding. Keep other renderers and their shared models untouched.
+    private static void renderRider(RenderLivingEvent.Pre<?,?> event) {
+        if (sitting == null || !(event.getEntity() instanceof Villager rider)
+                || !(rider.getVehicle() instanceof StudioSeat)
+                || event.getRenderer().getClass() != VillagerRenderer.class) return;
+        event.setCanceled(true);
+        sitting.render(rider, rider.getYRot(), event.getPartialTick(), event.getPoseStack(),
+                       event.getMultiBufferSource(), event.getPackedLight());
+    }
+
+    private static final class SittingVillager extends VillagerRenderer {
+        SittingVillager(EntityRendererProvider.Context context) {
+            super(context);
+            model = new VillagerModel<Villager>(context.bakeLayer(ModelLayers.VILLAGER)) {
+                @Override public void setupAnim(Villager rider, float position, float speed, float age, float yaw, float pitch) {
+                    super.setupAnim(rider, position, speed, age, yaw, pitch);
+                    var a = root().getChild("left_leg");
+                    var b = root().getChild("right_leg");
+                    a.xRot = b.xRot = -1.36F;
+                    a.yRot = -0.13F;
+                    b.yRot = 0.13F;
+                    var torso = root().getChild("body");
+                    if (torso.hasChild("jacket")) torso.getChild("jacket").yScale = 0.64F;
+                }
+            };
+        }
+    }
+}

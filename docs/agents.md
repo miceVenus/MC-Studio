@@ -9,6 +9,9 @@
 ```sh
 mcstudio guide
 mcstudio guide block
+mcstudio guide drawer --modules prop
+mcstudio guide prop_extract --modules prop
+mcstudio guide prop_timeline --modules bridge
 mcstudio guide entity_check
 mcstudio guide fixtures
 mcstudio guide player --modules vfx
@@ -18,6 +21,8 @@ mcstudio guide player --modules vfx
 
 | 想做什么 | MCP 调用与注意事项 |
 | --- | --- |
+| 制作交互方块 | [PropStudio](../PropStudio/README.md) 的 `prop_inspect` 返回源版本和路径。用 `prop_patch` 试改，用 `prop_probe` 检查挂点、开合和射线命中 |
+| 复用或排查机关 | `prop_extract` 拆出单件，`lab_prop_timeline` 记录指定位置的点击、排队、区块变化和槽位。用 `stop` 配合 `save=true` 保留记录 |
 | 检查模型 | `entity_check` 接受 `{"id":"crystal_crab"}`，使用实体 ID |
 | 让实验场停雨 | `lab_command` 传 `{"op":"weather","args":{"rain":false,"thunder":false}}`，会修改实机天气 |
 | 读取方块 | `lab_command` 传 `{"op":"block","args":{"pos":[0,0,0]}}`，省略 `action`，传入 `type` 会写入方块 |
@@ -41,12 +46,13 @@ mcstudio guide player --modules vfx
 }
 ```
 
-删除 `--modules` 及后面的模块名会开放全部六个模块。服务在 `tools/list` 和 `tools/call` 两处都检查启用列表。各模块保留自己的工具名称、参数和返回内容。命令行退出码和原始输出也由对应模块定义。
+删除 `--modules` 及后面的模块名会开放全部七个模块。服务在 `tools/list` 和 `tools/call` 两处都检查启用列表。各模块保留自己的工具名称、参数和返回内容。命令行退出码和原始输出也由对应模块定义。
 
 `mcstudio mcp` 与 VFXStudio、WorldStudio 的独立 MCP 入口共用[消息收发逻辑](../studio_common/mcp_transport.py)。每行一条 UTF-8 JSON 消息，单行上限为 8 MiB，含行结束符。遇到编码错误、JSON 解析失败或超长行时，服务返回 `-32700`，从下一行继续处理。无效请求返回 `-32600`，没有 `id` 的有效通知无需响应。
 
 | 任务 | 建议模块 | 可先调用的工具 |
 | --- | --- | --- |
+| 给建筑加入新方块 | `prop block` | `prop_init`、`prop_validate`、`prop_catalog`、`prop_export` |
 | 水晶螃蟹动作与攻击预警 | `entity vfx battle` | `entity_check`、`entity_handoff`、`vfx_link`、`battle_check` |
 | 建筑、选址和路径特效 | `block world vfx` | `list_scenes`、`scene_guide`、`world_guide`、`vfx_guide` |
 | 连接已有实验实例 | `bridge`，按需再加其他模块 | `studio_guide`、`lab_status`、`lab_sample_grid` |

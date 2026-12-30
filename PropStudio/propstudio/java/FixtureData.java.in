@@ -1,0 +1,190 @@
+package @PACKAGE@;
+
+import java.util.List;
+import java.util.function.Supplier;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.Containers;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/**
+ * Private storage, not an automation endpoint. No ticker, capability or client copy of the inventory.
+ * Only the authorized viewer's vanilla menu receives the actual stacks.
+ */
+final class FixtureData extends BlockEntity {
+    private static final DeferredRegister<BlockEntityType<?>> TYPES =
+        DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, StudioProps.ID);
+    static final Supplier<BlockEntityType<FixtureData>> TYPE = TYPES.register("prop_data", () ->
+        BlockEntityType.Builder.of(FixtureData::new, new Block[]{
+@BLOCKS@
+        }).build(null));
+
+    static void install(IEventBus bus) {
+        TYPES.register(bus);
+    }
+
+    private static final List<MenuType<ChestMenu>> MENUS = List.of(
+        MenuType.GENERIC_9x1, MenuType.GENERIC_9x2, MenuType.GENERIC_9x3,
+        MenuType.GENERIC_9x4, MenuType.GENERIC_9x5, MenuType.GENERIC_9x6);
+
+    final StudioFixture prop;
+    final StudioFixture.Storage spec;
+    private SimpleContainer content;
+    // @observe SimpleContainer observedItems() { return content; }
+    private java.util.Set<ServerPlayer> viewers;
+    private boolean claimed;
+    private boolean filling;
+    private boolean emptied;
+    long contentVersion;
+
+    FixtureData(BlockPos pos, BlockState state) {
+        super(TYPE.get(), pos, state);
+        prop = (StudioFixture) state.getBlock();
+        spec = prop.storage;
+@INIT@
+    }
+
+    static FixtureData get(ServerLevel level, BlockPos pos) {
+        return PropActions.get(level, pos) != null && level.getBlockEntity(pos) instanceof FixtureData data
+            && !data.isRemoved() && !data.emptied ? data : null;
+    }
+
+    boolean slot(int index) {
+        return spec != null && index >= 0 && index < spec.rows() * 9;
+    }
+
+    private boolean accessible(Player player) {
+        if (spec == null || !spec.menu() || !(level instanceof ServerLevel server)
+                || !(player instanceof ServerPlayer user) || emptied || isRemoved()
+                || !StudioFixture.canUse(server, user, worldPosition) || server.getBlockEntity(worldPosition) != this)
+            return false;
+        return spec.requires().isEmpty()@REQUIRES@;
+    }
+
+    SimpleContainer items() {
+        if (content == null) {
+            content = new SimpleContainer(spec.rows() * 9) {
+                @Override public boolean stillValid(Player player) { return accessible(player); }
+                @Override public void startOpen(Player player) {
+                    if (player instanceof ServerPlayer viewer) {
+                        if (viewers == null) viewers = new java.util.HashSet<>();
+                        viewers.add(viewer);
+                    }
+                    if (spec.requires().isEmpty()) level.gameEvent(player, GameEvent.CONTAINER_OPEN, worldPosition);
+                }
+                @Override public void stopOpen(Player player) {
+                    if (viewers != null) viewers.remove(player);
+                    if (spec.requires().isEmpty()) level.gameEvent(player, GameEvent.CONTAINER_CLOSE, worldPosition);
+                }
+            };
+            content.addListener(ignored -> {
+                if (!filling) changed();
+            });
+        }
+        return content;
+    }
+
+    private void changed() {
+        claimed = true;
+        contentVersion++;
+        setChanged();
+@CONTENT@
+    }
+
+    /** Survival placement never generates free loot. Map placement can use a data-pack chest table once. */
+    void placed() {
+        if (spec != null && !spec.loot().isEmpty() && !claimed) {
+            claimed = true;
+            setChanged();
+        }
+    }
+
+    void generate(ServerLevel server, Player user) {
+        if (claimed || spec == null || spec.loot().isEmpty() || emptied) return;
+        var key = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(spec.loot()));
+        var table = server.getServer().reloadableRegistries().getLootTable(key);
+        var builder = new LootParams.Builder(server).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(worldPosition));
+        if (user != null) builder.withLuck(user.getLuck()).withParameter(LootContextParams.THIS_ENTITY, user);
+        var params = builder.create(LootContextParamSets.CHEST);
+        claimed = true;
+        filling = true;
+        try {
+@LOOT@
+        } finally {
+            filling = false;
+            changed();
+        }
+    }
+
+    boolean open(ServerPlayer player) {
+        if (!accessible(player)) return false;
+        generate(player.serverLevel(), player);
+        Component title = spec.title().isEmpty() ? prop.getName() : Component.literal(spec.title());
+        int rows = spec.rows();
+        return player.openMenu(new SimpleMenuProvider((id, inventory, viewer) ->
+            accessible(viewer) ? new ChestMenu(MENUS.get(rows - 1), id, inventory, items(), rows) : null,
+            title)).isPresent();
+    }
+
+    void closeMenus() {
+        if (viewers == null) return;
+        for (var viewer : List.copyOf(viewers)) {
+            if (viewer.containerMenu instanceof ChestMenu menu && menu.getContainer() == content) viewer.closeContainer();
+        }
+        viewers.clear();
+    }
+
+    void drop(ServerLevel server) {
+        if (emptied) return;
+        emptied = true;
+        closeMenus();
+        if (content != null) {
+            Containers.dropContents(server, worldPosition, content.getItems());
+            content.getItems().clear();
+            // @observe if (motion != null) PropTimeline.change(server, "drop", motion);
+        }
+    }
+
+    @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
+        super.saveAdditional(tag, lookup);
+        if (content != null) ContainerHelper.saveAllItems(tag, content.getItems(), false, lookup);
+        if (claimed) tag.putBoolean("Claimed", true);
+        if (contentVersion != 0) tag.putLong("ContentRevision", contentVersion);
+@SAVE@
+    }
+
+    @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
+        super.loadAdditional(tag, lookup);
+        claimed = tag.getBoolean("Claimed") || tag.contains("Items");
+        contentVersion = tag.getLong("ContentRevision");
+        if (content != null) content.getItems().clear();
+        if (spec != null && tag.contains("Items")) ContainerHelper.loadAllItems(tag, items().getItems(), lookup);
+@LOAD@
+    }
+@MOTION@
+}

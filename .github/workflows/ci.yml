@@ -39,7 +39,7 @@ jobs:
           python tools/check_source.py
           python tools/sync_standalone.py --check
           python BattleStudio/tools/sync_protocol.py --check
-      - name: Build and install the six modules
+      - name: Build and install the seven modules
         shell: bash
         run: |
           python -m pip wheel --no-deps . -w dist
@@ -73,6 +73,11 @@ jobs:
           cd "$RUNNER_TEMP"
           MCSTUDIO_CAPTURE=python mcstudio doctor --check-browser
           mcstudio guide entity_check
+          mcstudio guide drawer --modules prop
+          propstudio init props.json --preset workshop
+          propstudio validate props.json --strict
+          propstudio export props.json -o props
+          test -s props/catalog.json
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
           vfxstudio init bloom.json --preset garden
           vfxstudio preview bloom.json -o bloom.html

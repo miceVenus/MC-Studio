@@ -1,0 +1,214 @@
+package @PACKAGE@;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+import java.util.ArrayDeque;
+import java.util.function.BiFunction;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.InterModComms;
+import net.neoforged.fml.event.lifecycle.InterModEnqueueEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+
+/** One optional server-side watch. No references to an unloaded world, actor or block entity in the ring. */
+final class PropTimeline {
+    private static final int LIMIT = 64;
+    private static final ArrayDeque<JsonObject> history = new ArrayDeque<>(LIMIT);
+    private static ServerLevel watched;
+    private static BlockPos position;
+    private static String dimension;
+    private static boolean full;
+    private static long sequence;
+
+    static void install(IEventBus bus) {
+        if (!FMLEnvironment.dist.isClient() || System.getProperty("gamebridge.session") == null) return;
+        bus.addListener(PropTimeline::connect);
+    }
+
+    private static void connect(InterModEnqueueEvent event) {
+        BiFunction<Entity, JsonObject, JsonObject> provider = PropTimeline::command;
+        InterModComms.sendTo("gamebridge", "lab.prop.v1", () -> provider);
+        NeoForge.EVENT_BUS.addListener(PropTimeline::tick);
+        NeoForge.EVENT_BUS.addListener(PropTimeline::unload);
+    }
+
+    private static JsonObject command(Entity observer, JsonObject args) {
+        var level = (ServerLevel) observer.level();
+        var server = level.getServer();
+        if (!server.isSameThread() || server.isDedicatedServer() || server.isPublished())
+            throw new IllegalArgumentException("Timeline requires an isolated GameBridge server");
+        String action = args.get("action").getAsString();
+        if ("start".equals(action)) {
+            if (watched != null) throw new IllegalArgumentException("Stop the current watch first");
+            var at = args.getAsJsonArray("worldPos");
+            if (at == null || at.size() != 3) throw new IllegalArgumentException("Select one block");
+            int[] xyz = new int[3];
+            for (int i=0; i<3; i++) {
+                double n = at.get(i).getAsDouble();
+                if (!Double.isFinite(n) || n != Math.rint(n) || Math.abs(n)>30000000)
+                    throw new IllegalArgumentException("Expected integer block coordinates");
+                xyz[i] = (int)n;
+            }
+            position = new BlockPos(xyz[0],xyz[1],xyz[2]);
+            dimension = level.dimension().location().toString();
+            history.clear();
+            sequence = 0;
+            watched = level;
+            full = level.hasChunkAt(position);
+            append("start", current(), null);
+        } else if ("stop".equals(action)) {
+            if (watched != null) {
+                sample();
+                append("stop", current(), null);
+                watched = null;
+            }
+        } else if (!"read".equals(action)) {
+            throw new IllegalArgumentException("Use start, read or stop");
+        }
+        if (position == null) throw new IllegalArgumentException("Start a timeline first");
+        JsonObject out = new JsonObject();
+        out.addProperty("format","propstudio.timeline/1");
+        out.addProperty("namespace","@NAMESPACE@");
+        out.addProperty("packRevision","@REVISION@");
+        out.addProperty("dimension",dimension);
+        JsonArray coords = new JsonArray();
+        coords.add(position.getX()); coords.add(position.getY()); coords.add(position.getZ());
+        out.add("worldPos",coords);
+        out.addProperty("active",watched != null);
+        out.addProperty("dropped",sequence - history.size());
+        JsonArray events = new JsonArray();
+        for (var row : history) events.add(row.deepCopy());
+        out.add("events",events);
+        return out;
+    }
+
+    private static void unload(LevelEvent.Unload e) {
+        if (watched == null || e.getLevel() != watched) return;
+        append("unload", null, null);
+        watched = null;
+    }
+
+    private static void tick(LevelTickEvent.Post e) {
+        if (watched != null && watched == e.getLevel()) sample();
+    }
+
+    private static void sample() {
+        boolean ready = watched.hasChunkAt(position);
+        if (full != ready) {
+            full = ready;
+            append("chunk_full", null, null);
+        }
+    }
+
+    // Snapshot only an existing entry. Never generate or promote a chunk or initialize inventory.
+    private static Motion current() {
+        if (!full) return null;
+        var chunk = watched.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+        return chunk != null && chunk.getBlockEntities().get(position) instanceof FixtureData data
+            && !data.isRemoved() ? data.motion : null;
+    }
+
+    private static boolean match(ServerLevel level, BlockPos pos) {
+        if (watched != level || !pos.equals(position)) return false;
+        sample();
+        return true;
+    }
+
+    private static void state(JsonObject row, Motion.Track t) {
+        row.addProperty("part",t.part.name);
+        row.addProperty("revision",t.revision);
+        row.addProperty("moving",t.moving);
+        row.addProperty("goalOpen",t.target);
+        row.addProperty("dueTick",t.moving ? t.due() : -1);
+        row.addProperty("phase",(int)t.phase(watched.getGameTime(),0));
+        if (t.part.collision != null) {
+            row.addProperty("collisionProperty",t.part.collision.property().getName());
+            row.addProperty("collisionOpen",t.collisionOpen());
+            row.addProperty("openFrom",t.part.collision.openFrom());
+            row.addProperty("nextWakeTick",t.moving ? t.wake() : -1);
+        }
+    }
+
+    private static JsonObject append(String event, Motion m, Motion.Track selected) {
+        JsonObject row = new JsonObject();
+        row.addProperty("seq",++sequence);
+        row.addProperty("tick",watched.getGameTime());
+        row.addProperty("event",event);
+        row.addProperty("full",full);
+        if (m != null) {
+            row.addProperty("instance",m.instance);
+            row.addProperty("inventoryRevision",m.data.contentVersion);
+            JsonArray parts = new JsonArray();
+            for (var t : m.tracks) {
+                JsonObject part = new JsonObject();
+                state(part,t);
+                parts.add(part);
+            }
+            row.add("parts",parts);
+            if (selected != null) state(row,selected);
+            else if (m.tracks.length == 1) state(row,m.tracks[0]);
+            if (selected != null && ("settle".equals(event) || "restore_settle".equals(event)))
+                row.addProperty("dueTick",selected.due());
+            JsonObject slots = new JsonObject();
+            var contents = m.data.observedItems();
+            if (contents != null) for (int i=0; i<contents.getContainerSize(); i++) {
+                var stack = contents.getItem(i);
+                if (stack.isEmpty()) continue;
+                JsonObject item = new JsonObject();
+                item.addProperty("item",BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                item.addProperty("count",stack.getCount());
+                slots.add(Integer.toString(i),item);
+            }
+            row.add("slots",slots);
+        }
+        if (history.size() == LIMIT) history.removeFirst();
+        history.addLast(row);
+        return row;
+    }
+
+    static void change(ServerLevel level, String event, Motion m) {
+        if (match(level, m.data.getBlockPos())) append(event, m, null);
+    }
+
+    static void track(ServerLevel level, String event, Motion.Track t) {
+        if (match(level,t.owner.data.getBlockPos())) append(event,t.owner,t);
+    }
+
+    private static void intent(JsonObject row, ServerPlayer player, MotionClick click) {
+        row.addProperty("actor",player.getStringUUID());
+        row.addProperty("intentInstance",click.id());
+        row.addProperty("intentRevision",click.revision());
+        row.addProperty("intentInventory",click.content());
+        row.addProperty("regionIndex",click.region());
+    }
+
+    static void hit(ServerPlayer player, MotionClick click, MotionRay hit) {
+        if (!match(player.serverLevel(),click.pos())) return;
+        var row = append("hit",hit.motion(),hit.track());
+        var region = hit.definition();
+        row.addProperty("region",region == null ? "" : region.name());
+        row.addProperty("action",region == null ? "motion" : region.action());
+        intent(row,player,click);
+    }
+
+    static void result(ServerPlayer player, MotionClick click, boolean accepted) {
+        if (!match(player.serverLevel(),click.pos())) return;
+        var m = current();
+        var row = append(accepted ? "accepted" : "denied",m,null);
+        if (m != null && click.id() == m.instance && click.region() >= 0 && click.region() < m.data.prop.regions.length) {
+            var region = m.data.prop.regions[click.region()];
+            row.addProperty("region",region.name());
+            row.addProperty("action",region.action());
+        }
+        intent(row,player,click);
+    }
+}

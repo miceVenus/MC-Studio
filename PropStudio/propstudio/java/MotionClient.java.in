@@ -1,0 +1,105 @@
+package @PACKAGE@;
+
+import java.util.IdentityHashMap;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/** All client classes are behind a physical-client guard. No per-block renderer is registered. */
+final class MotionClient {
+    static final IdentityHashMap<Level, MotionPages> LEVELS = new IdentityHashMap<>();
+    private static boolean pressed;
+
+    static void install(IEventBus bus) {
+        bus.addListener(MotionClient::models);
+        bus.addListener(MotionClient::baked);
+        NeoForge.EVENT_BUS.addListener(MotionClient::render);
+        NeoForge.EVENT_BUS.addListener(MotionClient::unload);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, MotionClient::click);
+        NeoForge.EVENT_BUS.addListener(MotionClient::release);
+    }
+
+    private static void add(ModelEvent.RegisterAdditional event, String path) {
+        event.register(ModelResourceLocation.standalone(ResourceLocation.parse(path)));
+    }
+
+    private static void models(ModelEvent.RegisterAdditional event) {
+@MODELS@
+    }
+
+    private static void baked(ModelEvent.BakingCompleted event) {
+        Minecraft.getInstance().execute(() -> LEVELS.values().forEach(MotionPages::invalidate));
+    }
+
+    private static void click(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isUseItem() || event.getHand() != InteractionHand.MAIN_HAND) return;
+        var mc = Minecraft.getInstance();
+        var pages = LEVELS.get(mc.level);
+        if (mc.player == null || mc.screen != null || pages == null || pages.roots.isEmpty()) return;
+        if (pressed) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            return;
+        }
+        MotionRay hit = MotionRay.pick(mc.player);
+        if (hit == null) return;
+        pressed = true;
+        event.setCanceled(true);
+        event.setSwingHand(true);
+        PacketDistributor.sendToServer(MotionClick.intent(mc.player, hit));
+    }
+
+    private static void release(ClientTickEvent.Post event) {
+        if (pressed && !Minecraft.getInstance().options.keyUse.isDown()) pressed = false;
+    }
+
+    private static void unload(LevelEvent.Unload event) {
+        if (!event.getLevel().isClientSide()) return;
+        var pages = LEVELS.remove(event.getLevel());
+        if (pages != null) pages.close();
+        pressed = false;
+    }
+
+    static void attach(Motion motion) {
+        var level = motion.data.getLevel();
+        LEVELS.computeIfAbsent(level, MotionPages::new).attach(motion);
+    }
+
+    static void detach(Motion motion) {
+        var pages = LEVELS.get(motion.data.getLevel());
+        if (pages != null) pages.detach(motion);
+    }
+
+    static void changed(Motion motion) {
+        var pages = LEVELS.get(motion.data.getLevel());
+        if (pages != null) pages.changed(motion);
+    }
+
+    static void stateChanged(Motion motion) {
+        var pages = LEVELS.get(motion.data.getLevel());
+        if (pages != null) pages.stateChanged(motion);
+    }
+
+    private static void render(RenderLevelStageEvent event) {
+        int layer = event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS ? 0
+            : event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_MIPPED_BLOCKS_BLOCKS ? 1
+            : event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS ? 2 : -1;
+        if (layer < 0 && event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
+        var pages = LEVELS.get(Minecraft.getInstance().level);
+        if (pages == null || pages.roots.isEmpty()) return;
+        if (layer >= 0) pages.render(event, layer);
+        else if (pages.displays > 0) pages.items(event);
+    }
+}

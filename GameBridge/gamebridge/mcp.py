@@ -118,6 +118,19 @@ TOOLS = [
         True,
     ),
     tool(
+        "lab_prop_timeline",
+        "Watch one PropStudio position in a --lab or --timeline sandbox. Start with pos or worldPos. Read or stop returns the latest 64 events. Set save to export the recording under GameBridge/out.",
+        {
+            "plugin": TEXT,
+            "action": {"enum": ["start", "read", "stop"], "type": "string"},
+            "pos": POINT,
+            "worldPos": POINT,
+            "save": {"type": "boolean"},
+        },
+        "plugin action",
+        writes=True,
+    ),
+    tool(
         "lab_command",
         "Operate the pinned lab. reset clears only the test arena. Use studio_guide for fields.",
         {"op": {"type": "string", "enum": LAB}, "args": OBJ},
@@ -583,6 +596,14 @@ class Server:
             return self.client().experiment(
                 a["plan"], root() / "out" / ("experiment-" + uuid.uuid4().hex[:14])
             )
+        if name == "lab_prop_timeline":
+            from .prop_timeline import capture
+
+            fields = dict(a)
+            save = fields.pop("save", False)
+            check_fields("prop_timeline", fields)
+            output = root() / "out" / ("prop-" + uuid.uuid4().hex + ".json") if save else None
+            return capture(self.client(), fields, output)
         if name == "lab_command":
             op = a["op"]
             if op not in LAB:

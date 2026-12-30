@@ -54,6 +54,10 @@ def run(argv=None):
         from .operations import describe
 
         return describe()
+    if args.operation == "prop-timeline":
+        from .prop_timeline import command
+
+        return command(rest, args.name, args.timeout)
     if args.operation == "setup":
         from .workspace import setup
 

@@ -46,7 +46,7 @@ class UnifiedStudio(unittest.TestCase):
 
     def test_list_and_doctor(self):
         names = {m["command"] for m in json.loads(run("list"))["modules"]}
-        self.assertEqual(names, {"battle", "entity", "block", "bridge", "vfx", "world"})
+        self.assertEqual(names, {"battle", "entity", "block", "prop", "bridge", "vfx", "world"})
         info = json.loads(run("doctor"))
         self.assertTrue(info["ok"])
         env = info["environment"]
@@ -89,6 +89,9 @@ class UnifiedStudio(unittest.TestCase):
         self.root.mkdir()
         short = json.loads(run("guide", "entity_check"))
         self.assertEqual(short["example"], {"id": "crystal_crab"})
+        timeline = json.loads(run("guide", "prop_timeline", "--modules", "bridge"))
+        self.assertEqual(timeline["start"]["action"], "start")
+        self.assertTrue(timeline["export"]["save"])
         replies = rpc(
             self.root,
             [
@@ -147,10 +150,12 @@ class UnifiedStudio(unittest.TestCase):
         source.write_text(source.read_text(encoding="utf-8").replace("lit=true", "lit=bad"), encoding="utf-8")
         run("block", "validate", source, "--strict", "--catalog", catalog, code=2)
 
-    def test_six_native_clis(self):
+    def test_native_clis(self):
         run("init", self.root)
         for key, *args in (
             ("block", "guide"),
+            ("prop", "init", "PropStudio/props/cocoa.json"),
+            ("prop", "validate", "PropStudio/props/cocoa.json", "--strict"),
             ("entity", "validate", "crystal_crab", "--strict"),
             ("battle", "check"),
             ("bridge", "check", "GameBridge/examples/expedition.yaml"),
@@ -170,7 +175,7 @@ class UnifiedStudio(unittest.TestCase):
         run("demo", self.root, code=2)
         self.assertEqual(path.read_bytes(), b"keep me")
 
-    def test_six_mcp_modules(self):
+    def test_mcp_modules(self):
         run("init", self.root)
         first, catalog, *answers = rpc(
             self.root,
@@ -178,6 +183,8 @@ class UnifiedStudio(unittest.TestCase):
                 ("initialize", {"protocolVersion": "2025-03-26"}),
                 ("tools/list", {}),
                 call("list_scenes"),
+                call("prop_init", output="PropStudio/props/cocoa.json"),
+                call("prop_validate", source="PropStudio/props/cocoa.json", strict=True),
                 call("studio_guide"),
                 call("entity_check", id="crystal_crab"),
                 call("battle_check", suite="crystal_crab"),

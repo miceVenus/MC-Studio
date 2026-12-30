@@ -58,7 +58,7 @@ python -m WorldStudio diff work/demo/sample.json --design work/demo/designs.json
 
 ## 环境与范围
 
-- Python 发行包包含六个模块和 [studio_common](../studio_common/README.md)。源码包另有测试、示例生成器与游戏集成工程。PNG 自动导出额外使用 Playwright 和本机 Chromium 系浏览器，安装步骤见 [开发指南](../CONTRIBUTING.md)。
+- Python 发行包包含七个模块和 [studio_common](../studio_common/README.md)。源码包另有测试、示例生成器与游戏集成工程。PNG 自动导出额外使用 Playwright 和本机 Chromium 系浏览器，安装步骤见 [开发指南](../CONTRIBUTING.md)。
 - 网页播放 `vfx/1` 工程。Photon 原生特效由 CLI 或 MCP 编辑，最终效果在安装 Photon 的客户端中核验。
 - 内置地形采用参考生成器。实机比对需要另行提供采样，缺失区块会保留为未知。
 - 集成目标为 Minecraft Java 1.21.1、NeoForge 21.1.268、Java 21。游戏、已编译的 Mod、存档和私有工程不随源码分发。

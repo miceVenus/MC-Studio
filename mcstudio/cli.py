@@ -75,6 +75,10 @@ def block():
     return native("block", sys.argv[1:])
 
 
+
+def prop():
+    return native("prop", sys.argv[1:])
+
 def entity():
     return native("entity", sys.argv[1:])
 
@@ -88,11 +92,14 @@ def bridge():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="mcstudio", description="One workspace for six Minecraft tools")
+    from . import assets
+
+    parser = argparse.ArgumentParser(prog="mcstudio", description="One workspace for Minecraft tools")
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
-    parser.add_argument("--root", type=Path, help="Data directory for a native command or MCP")
+    parser.add_argument("--root", type=Path, help="Data directory for native commands, assets or MCP")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("list", help="List the six modules")
+    sub.add_parser("list", help="List the Studio modules")
+    assets.parser(sub)
     guide = sub.add_parser("guide", help="Discover workflows, tool schemas and examples offline")
     guide.add_argument("topic", nargs="?", default="")
     guide.add_argument("--modules", nargs="+", choices=MODULES, default=list(MODULES))
@@ -134,9 +141,12 @@ def main(argv=None):
             return serve(
                 configure(args.root), args.name, args.modules or list(MODULES), include_guide=include
             )
-        if args.root is not None:
-            parser.error("--root applies to native commands and mcp")
-        if cmd == "list":
+        if args.root is not None and cmd != "assets":
+            parser.error("--root applies to native commands, assets and mcp")
+        if cmd == "assets":
+            configure()
+            result = assets.run(args)
+        elif cmd == "list":
             result = inventory()
         elif cmd == "guide":
             from .guide import lookup

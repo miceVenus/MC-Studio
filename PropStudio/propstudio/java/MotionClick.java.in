@@ -1,0 +1,102 @@
+package @PACKAGE@;
+
+import java.util.WeakHashMap;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+/** Explicit intent, never "toggle whatever is at this position now". No client-supplied item, pose or ray. */
+record MotionClick(ResourceLocation dimension, BlockPos pos, long id, int region,
+                   long revision, long content, boolean open) implements CustomPacketPayload {
+    private static final Type<MotionClick> TYPE =
+        new Type<>(ResourceLocation.fromNamespaceAndPath(StudioProps.ID, "prop_use"));
+    private static final StreamCodec<RegistryFriendlyByteBuf, MotionClick> CODEC =
+        StreamCodec.of((buf, value) -> {
+            buf.writeResourceLocation(value.dimension);
+            buf.writeBlockPos(value.pos);
+            buf.writeVarLong(value.id);
+            buf.writeByte(value.region);
+            buf.writeVarLong(value.revision);
+            buf.writeVarLong(value.content);
+            buf.writeBoolean(value.open);
+        }, buf -> new MotionClick(buf.readResourceLocation(), buf.readBlockPos(), buf.readVarLong(),
+                                  buf.readByte(), buf.readVarLong(), buf.readVarLong(), buf.readBoolean()));
+    private static final WeakHashMap<ServerPlayer, Integer> LAST = new WeakHashMap<>();
+
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
+    static void install(IEventBus bus) {
+        MotionTimers.install();
+        bus.addListener(MotionClick::register);
+        if (FMLEnvironment.dist.isClient()) MotionClient.install(bus);
+    }
+
+    private static void register(RegisterPayloadHandlersEvent event) {
+        // Region indices and rig layouts are project-specific. Reject mismatches during negotiation.
+        event.registrar("@PROTOCOL@").playToServer(TYPE, CODEC, MotionClick::handle);
+    }
+
+    static MotionClick intent(Player player, MotionRay hit) {
+        Motion m = hit.motion();
+        var t = hit.track();
+        return new MotionClick(player.level().dimension().location(), m.data.getBlockPos(), m.instance,
+                               hit.region(), t == null ? 0 : t.revision,
+                               hit.inventory() ? m.data.contentVersion : 0, t != null && !t.target);
+    }
+
+    private static void handle(MotionClick click, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer user)) return;
+        int tick = user.serverLevel().getServer().getTickCount();
+        Integer previous = LAST.put(user, tick);
+        if (previous != null && previous == tick) return;
+        click.accept(user);
+    }
+
+    boolean accept(ServerPlayer player) {
+        // @observe boolean result = applyClick(player);
+        // @observe PropTimeline.result(player, this, result);
+        // @observe return result;
+    // @observe }
+    // @observe private boolean applyClick(ServerPlayer player) {
+        var level = player.serverLevel();
+        if (!dimension.equals(level.dimension().location()) || !StudioFixture.canUse(level, player, pos)
+                || player.isUsingItem() || player.isSecondaryUseActive()) return false;
+        var root = FixtureData.get(level, pos);
+        if (root == null || root.motion == null) return false;
+        var m = root.motion;
+        m.catchUp(level);
+        var hit = MotionRay.pick(player);
+        if (hit == null || hit.motion() != m || !equals(intent(player, hit))) {
+            if (!root.isRemoved()) player.connection.send(ClientboundBlockEntityDataPacket.create(root));
+            return false;
+        }
+        var v = player.getLookAngle();
+        var face = Direction.getNearest(-v.x, -v.y, -v.z);
+        var blockHit = new BlockHitResult(hit.point(), face, pos, false);
+        var event = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, blockHit);
+        if (event.isCanceled() || event.getUseBlock().isFalse() || root.isRemoved()) return false;
+        var prop = root.prop;
+        var r = hit.definition();
+        // @observe PropTimeline.hit(player, this, hit);
+        if (hit.inventory()) return m.transfer(player, r, revision, content);
+        if (r == null || "motion".equals(r.action())) {
+            String part = r == null ? prop.defaultPart : r.part();
+            return m.request(level, player, r == null ? "" : r.name(), part, open, id, revision);
+        }
+        return prop.perform(prop.action(level, pos, player, r.action(), r.name(), r.part()));
+    }
+}

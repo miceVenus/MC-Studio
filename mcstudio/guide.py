@@ -18,6 +18,10 @@ TOOL = {
 
 # Refer to native tools by name so the guide never needs a second schema registry.
 WORKFLOWS = {
+    "prop": (
+        "prop_init prop_inspect prop_probe prop_patch prop_history prop_restore prop_validate prop_render prop_extract prop_catalog prop_export prop_compare",
+        "Use prop_inspect for revision and paths. Try a dry patch first, then supply expect and dry_run=false. Confirm poses with prop_probe and compare the catalog to an in-game snapshot.",
+    ),
     "block": (
         "scene_guide write_scene validate_scene audit_integrity audit_routes render_scene build_scene",
         "Group parts by stable uid. Check structural connectivity and walkable routes separately.",
@@ -39,12 +43,40 @@ WORKFLOWS = {
         "Keep the seed as a decimal string. Compare the same seed and window before export.",
     ),
     "bridge": (
-        "lab_status lab_command lab_step lab_photo",
+        "lab_status lab_command lab_step lab_photo lab_prop_timeline",
         "Live session only. Confirm dimension and origin, read back state and keep the returned file.",
     ),
 }
 
 TOPICS = {
+    "prop_timeline": (
+        "bridge",
+        {
+            "start": {"plugin": "workshop", "action": "start", "pos": [0, 0, 0]},
+            "export": {"plugin": "workshop", "action": "stop", "save": True},
+            "replay": "mcstudio bridge prop-timeline replay trace.json --seq 3",
+            "note": "Call lab_prop_timeline with a --lab or --timeline build. Use worldPos for absolute block coordinates. Save before closing the server.",
+        },
+    ),
+    "drawer": (
+        "prop",
+        {
+            "init": {"preset": "drawer", "output": "PropStudio/props/drawer.json"},
+            "inspect": {"source": "PropStudio/props/drawer.json", "block": "walnut_drawer"},
+            "patch": {
+                "source": "PropStudio/props/drawer.json",
+                "changes": {"blocks.walnut_drawer.model.main_pull.glow": 3},
+                "dry_run": True,
+            },
+            "probe": {
+                "source": "PropStudio/props/drawer.json",
+                "block": "walnut_drawer",
+                "ticks": [0, 3, 8],
+                "ray": [[8, 28, 19], [8, 3, 19]],
+            },
+            "note": "Use expect from prop_inspect, and dry_run=false to publish the same patch. For gameplay tests use a separate --lab build in GameBridge.",
+        },
+    ),
     "catalog": (
         "block",
         {
@@ -138,7 +170,7 @@ def lookup(server, topic=""):
         }
     if key in topics:
         module, detail = topics[key]
-        if module == "bridge":
+        if module == "bridge" and isinstance(detail, str):
             from gamebridge.operations import describe
 
             info = describe()

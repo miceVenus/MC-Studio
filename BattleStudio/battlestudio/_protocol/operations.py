@@ -49,6 +49,7 @@ FIELDS = {
     ),
     "photo": ("name", "frames frame observer timeoutFrames sync waitFor terrain"),
     "trace": ("", "name every stop captureEvents captureLimit"),
+    "prop_timeline": ("plugin action", "pos worldPos"),
     "events": ("", "after limit event"),
     "plugin": ("plugin action", "*"),
     "act": ("id action", ""),
@@ -112,11 +113,13 @@ STUDIO = {
 
 
 EXAMPLES = {
+    "prop_timeline": {"plugin": "workshop", "action": "start", "pos": [0, 0, 0]},
     "weather": {"rain": False, "thunder": False},
     "block": {"pos": [0, 0, 0]},
     "photo": {"name": "arena", "frames": 1},
 }
 NOTES = {
+    "prop_timeline": "Start with one block pos or absolute worldPos. Use read or stop for the last 64 events.",
     "weather": "Supply rain as a boolean, including when clearing the weather.",
     "block": "Read with pos only. Omit action. Supplying type writes a block.",
     "photo": "Read the PNG path from file. MCP lab_photo generates name automatically.",
@@ -214,6 +217,23 @@ def check_fields(op, args):
         raise ValueError(
             "interact expects a block pos (face) or entity target (offhand)"
         )
+    if op == "prop_timeline":
+        action = args["action"]
+        if action not in ("start", "read", "stop"):
+            raise ValueError("Use start, read or stop")
+        coords = args.keys() & {"pos", "worldPos"}
+        if len(coords) != int(action == "start"):
+            raise ValueError("Only start takes exactly one of pos or worldPos")
+        if coords:
+            key = coords.pop()
+            pos = args[key]
+            limit = 22 if key == "pos" else 30_000_000
+            if not isinstance(pos, list) or len(pos) != 3 or not all(type(n) is int and abs(n) <= limit for n in pos):
+                raise ValueError("Expected three integer block coordinates within range")
+            if key == "pos" and not -3 <= pos[1] <= 16:
+                raise ValueError("Use arena y within -3..16 or absolute worldPos")
+        if not isinstance(args["plugin"], str) or not re.fullmatch("[a-z][a-z0-9_]{1,63}", args["plugin"]):
+            raise ValueError("Use the namespace of the instrumented mod")
     if op == "modify" and (len(args) < 2 or ("attribute" in args) != ("value" in args)):
         raise ValueError("modify needs a change. Use attribute and value together")
     if op in ("dimension", "teleport"):
